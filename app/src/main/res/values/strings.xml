@@ -5,6 +5,10 @@
     <string name="nav_search">Search</string>
     <string name="nav_settings">Settings</string>
     <!-- The word after a count, from the raw count as Bluesky's Metrics plural(); "following" is the same either way. -->
+    <plurals name="muted_words">
+        <item quantity="one">%d word</item>
+        <item quantity="other">%d words</item>
+    </plurals>
     <plurals name="profile_followers">
         <item quantity="one">follower</item>
         <item quantity="other">followers</item>

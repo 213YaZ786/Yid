@@ -62,6 +62,9 @@ import com.yid.app.ui.component.PostCard
 import com.yid.app.ui.component.rememberInlineTarget
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import com.yid.app.data.mute.MutedWordStore
+import com.yid.app.feature.timeline.matchAllMuteWords
+import com.yid.app.ui.component.FoldedPost
 
 // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/feed/FeedScreen.kt#FeedFooter
 private enum class FeedFooter { Loading, Retry, More, End }
@@ -139,6 +142,12 @@ fun FeedScreen(
     LaunchedEffect(handle) { viewModel.load(handle) }
 
     val shown = feed?.posts.orEmpty()
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/components/moderation/PostHider.tsx#PostHider
+    // As Home: a post with a muted word is folded, Show opens it for this visit only.
+    // not ported: PostHider's Link, cause icon, learn more tap, ModerationDetailsDialog, LayoutAnimation, the Hide label
+    // and the profile cache (the kit's FoldedPost draws the row)
+    val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
+    var revealed by remember { mutableStateOf(setOf<String>()) }
     val canMore = state.canLoadMore
     val pagingFailed = state.pagingFailed
     val loadingMore = state.loadingMore
@@ -258,6 +267,13 @@ fun FeedScreen(
                         }
 
                         items(shown, key = { it.id }) { post ->
+                            val mutedWord = remember(post, mutedWords) { matchAllMuteWords(post, mutedWords) }
+                            if (mutedWord != null && post.id !in revealed) {
+                                Box(Modifier.padding(horizontal = LocalReadableInset.current).padding(vertical = 5.dp).animateItem()) {
+                                    FoldedPost(mutedWord, onShow = { revealed = revealed + post.id })
+                                }
+                                return@items
+                            }
                             PostCard(
                                 post = post,
                                 onClick = { onOpenPost(post) },

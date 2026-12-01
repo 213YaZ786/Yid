@@ -1,6 +1,7 @@
 package com.yid.app.di
 
 import com.yid.app.data.marks.PostMarks
+import com.yid.app.data.mute.MutedWordStore
 import com.yid.app.core.link.RedirectResolver
 import com.yid.app.core.debug.LogExporter
 import com.yid.app.core.debug.RequestLog
@@ -58,6 +59,7 @@ val appModule = module {
         MediaDownloader(androidContext(), get(named("appScope"))) { playlist -> videos.fileFor(playlist) }
     }
     single { OfflineMedia(androidContext()) }
+    single { MutedWordStore(androidContext().filesDir) }
     single { ReadMarks(androidContext()) }
     // Where Home was left, per feed (kit FeedPlaces): one file, read once.
     single { FeedPlaces(androidContext().filesDir) }

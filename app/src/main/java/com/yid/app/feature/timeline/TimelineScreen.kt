@@ -98,6 +98,46 @@ import com.yid.app.ui.icon.YidIcons
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import com.yid.app.data.mute.MutedWord
+import com.yid.app.data.mute.MutedWordStore
+import com.yid.app.data.mute.mutedWordIn
+import com.yid.app.ui.component.FoldedPost
+
+/**
+ * The muted word a post holds, or null: its text and facets' tags ("#tag", so mutedWordIn's tag rule finds them), its
+ * images' alt, its quote's text, then its quote's author, its link card, its links and its author, the first matches
+ * winning (the idea of PostHider, which folds on this match).
+ * https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/src/moderation/subjects/post.ts#matchAllMuteWords
+ * not ported: matchAllMuteWords' languages and actor (mutedWordIn takes neither), gallery items (Yiḍ has none),
+ * the quoted post's own embeds (QuotedPost keeps none), isRecord and isMain checks (the model is typed)
+ */
+internal fun matchAllMuteWords(subject: Post, mutedWords: List<MutedWord>): String? {
+    if (mutedWords.isEmpty()) return null
+
+    fun matches(text: String?): String? = text?.let { mutedWordIn(mutedWords, listOf(it)) }
+
+    val postAuthor = subject.authorHandle
+    val facets = subject.facets.flatMap { facet -> facet.features.mapNotNull { feature -> feature.tag?.let { "#$it" } } }
+    // post text, with its tags as the text of one more field
+    mutedWordIn(mutedWords, listOf(subject.text) + facets)?.let { return it }
+
+    // post images
+    for (image in subject.media) matches(image.altText)?.let { return it }
+
+    // quote post
+    val embed = subject.quoted
+    if (embed != null) {
+        matches(embed.text)?.let { return it }
+        matches(embed.handle + " " + embed.name)?.let { return it }
+    }
+
+    // link card
+    val external = subject.card
+    if (external != null) matches(external.title + " " + external.description.orEmpty())?.let { return it }
+
+    for (link in subject.links) matches(link)?.let { return it }
+    return matches(postAuthor + " " + subject.authorName)
+}
 
 /**
  * Home: everything you follow in one stream, newest first.
@@ -132,6 +172,12 @@ fun TimelineScreen(
     // taken, which is renewed only when the filter, the feed, the newest post or the marks' readiness change, so a post
     // read while scrolling stays and older pages do not move the list. Liked and Archived are never filtered.
     val marks: ReadMarks = koinInject()
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/components/moderation/PostHider.tsx#PostHider
+    // A post with a muted word is folded to one row with the word and Show; Show opens it for this visit only.
+    // not ported: PostHider's Link, cause icon, learn more tap, ModerationDetailsDialog, LayoutAnimation, the Hide label
+    // and the profile cache (the kit's FoldedPost draws the row)
+    val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
+    var revealed by remember { mutableStateOf(setOf<String>()) }
     val readIds by marks.read.collectAsState()
     val marksReady by marks.readyState.collectAsState()
     val settingsStore: SettingsStore = koinInject()
@@ -463,6 +509,13 @@ fun TimelineScreen(
                     }
 
                     items(state.posts, key = { it.id }) { post ->
+                        val mutedWord = remember(post, mutedWords) { matchAllMuteWords(post, mutedWords) }
+                        if (mutedWord != null && post.id !in revealed) {
+                            Box(Modifier.padding(vertical = 5.dp).animateItem()) {
+                                FoldedPost(mutedWord, onShow = { revealed = revealed + post.id })
+                            }
+                            return@items
+                        }
                         PostCard(
                             post = post,
                             // Unknown until the file is read, and unknown

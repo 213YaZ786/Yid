@@ -100,9 +100,14 @@ import com.yid.app.ui.icon.YidIcons
 import com.yid.app.ui.theme.TEXT_SCALES
 import com.yid.app.ui.theme.textScaleLabel
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
+import androidx.compose.ui.res.pluralStringResource
+import com.yid.app.R
+import com.yid.app.data.mute.MutedWordStore
+import com.yid.app.ui.component.MutedWordsDialog
 import kotlin.math.roundToInt
 
-private enum class OpenDialog { NONE, THEME, TEXT_SIZE, KEEP, FREQUENCY, CLEAR, START_TAB, AUTO_DOWNLOAD, UPDATES, LAUNCH_REFRESH }
+private enum class OpenDialog { NONE, THEME, TEXT_SIZE, KEEP, FREQUENCY, CLEAR, START_TAB, AUTO_DOWNLOAD, UPDATES, LAUNCH_REFRESH, MUTED_WORDS }
 
 /** The groups of settings: one page after another on a phone, a list and the chosen one's page on a wide window. */
 private val APPEARANCE = SettingsSection("appearance", "Appearance", SettingsIcons.Palette)
@@ -167,6 +172,13 @@ fun SettingsScreen(
     val offlineBytes by viewModel.offlineBytes.collectAsState()
     val offlineCount by viewModel.offlineCount.collectAsState()
     val context = LocalContext.current
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/components/dialogs/MutedWords.tsx#MutedWordsInner
+    // The words are kept on this phone (MutedWordStore); the tile counts them, a tap opens the dialog.
+    // not ported: MutedWordsInner's explanation texts, targets toggles, "exclude following" toggle, error box, pending
+    // loader and Divider (the kit's dialog leaves them out); the preferences' loading state
+    val mutedStore: MutedWordStore = koinInject()
+    val mutedCount = mutedStore.items.collectAsState().value.size
+    val mutedLabel = if (mutedCount == 0) "None" else pluralStringResource(R.plurals.muted_words, mutedCount, mutedCount)
     // The top row folds away going down and returns going up, the content full screen, as LinkedOut's SettingsScreen.
     val topBarScroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current)
@@ -372,6 +384,11 @@ fun SettingsScreen(
                 id = "refreshLaunch", name = "Refresh at launch", title = "Refresh at launch", icon = SettingsIcons.Timer,
                 value = settings.launchRefresh.tile, summary = settings.launchRefresh.line,
                 onClick = { dialog = OpenDialog.LAUNCH_REFRESH }
+            ),
+            SettingsActionTile(
+                id = "mutedWords", name = "Muted words", title = "Muted words", icon = YidIcons.VisibilityOff,
+                value = mutedLabel, summary = mutedLabel,
+                onClick = { dialog = OpenDialog.MUTED_WORDS }
             ),
             SettingsActionTile(
                 id = "blueskyLinks", name = "Bluesky links", title = "Open Bluesky links in Yiḍ", icon = SettingsIcons.Link,
@@ -594,6 +611,11 @@ fun SettingsScreen(
         OpenDialog.LAUNCH_REFRESH -> RefreshDialog(
             selected = settings.launchRefresh,
             onPick = viewModel::setSyncFrequency,
+            onDismiss = { dialog = OpenDialog.NONE }
+        )
+        OpenDialog.MUTED_WORDS -> MutedWordsDialog(
+            store = mutedStore,
+            timerIcon = SettingsIcons.Timer,
             onDismiss = { dialog = OpenDialog.NONE }
         )
         OpenDialog.START_TAB -> ChoiceDialog(
