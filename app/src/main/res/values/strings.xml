@@ -4,4 +4,21 @@
     <string name="nav_accounts">Accounts</string>
     <string name="nav_search">Search</string>
     <string name="nav_settings">Settings</string>
+    <!-- The word after a count, from the raw count as Bluesky's Metrics plural(); "following" is the same either way. -->
+    <plurals name="profile_followers">
+        <item quantity="one">follower</item>
+        <item quantity="other">followers</item>
+    </plurals>
+    <plurals name="profile_following">
+        <item quantity="one">following</item>
+        <item quantity="other">following</item>
+    </plurals>
+    <plurals name="profile_posts">
+        <item quantity="one">post</item>
+        <item quantity="other">posts</item>
+    </plurals>
+    <plurals name="files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
 </resources>

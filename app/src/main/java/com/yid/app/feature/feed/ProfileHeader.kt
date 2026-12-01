@@ -54,9 +54,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.unit.em
+import com.yid.app.R
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -170,19 +179,28 @@ internal fun ProfileHeader(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    // DisplayName.tsx: the name wraps, capped here at 2 lines; the check follows outside the Text,
-                    // so a long name ellipsizes without taking it along.
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            name ?: "@$handle",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                    // DisplayName.tsx#ProfileHeaderDisplayName: the name wraps whole, a long word breaking at a
+                    // hyphenation point, and the badge is inline, following the last word (ProfileBadges `inline`,
+                    // pl_xs before it): a space, then a 1 em placeholder centred on the text.
+                    // https://github.com/bluesky-social/social-app/blob/main/src/screens/Profile/Header/DisplayName.tsx#ProfileHeaderDisplayName
+                    // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/LineBreak.kt#Heading
+                    val verified = feed?.verified == true
+                    Text(
+                        buildAnnotatedString {
+                            append(name ?: "@$handle")
+                            if (verified) {
+                                append(" ")
+                                appendInlineContent("verified", "Verified")
+                            }
+                        },
+                        style = MaterialTheme.typography.titleLarge.copy(lineBreak = LineBreak.Heading, hyphens = Hyphens.Auto),
+                        fontWeight = FontWeight.Bold,
+                        inlineContent = mapOf(
+                            "verified" to InlineTextContent(
+                                Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)
+                            ) { VerificationCheck(size = 22.dp) }
                         )
-                        if (feed?.verified == true) VerificationCheck(Modifier.padding(start = 6.dp), size = 22.dp)
-                    }
+                    )
                     // Handle.tsx: the handle in the contrast medium colour; without a name the first line is the handle.
                     if (name != null) {
                         Text(
@@ -194,13 +212,13 @@ internal fun ProfileHeader(
                 }
                 feed?.stats?.let { stats ->
                     ProfileHeaderMetrics(
-                        followers = stats.followers?.let(::compactCount),
-                        following = stats.following?.let(::compactCount),
-                        posts = stats.posts?.let(::compactCount)
+                        followers = stats.followers,
+                        following = stats.following,
+                        posts = stats.posts
                     )
                 }
-                // RichText numberOfLines 15: the bio as plain text.
-                feed?.bio?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 15, overflow = TextOverflow.Ellipsis) }
+                // RichText: the bio whole as plain text (at most 256 graphemes), never cut.
+                feed?.bio?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 feed?.joined?.let { ProfileItem(YidIcons.CalendarMonth, "Joined", it) }
             }
             Spacer(Modifier.height(12.dp))
@@ -234,17 +252,18 @@ private fun ProfileItem(
 // Metrics.tsx: followers, following and posts on one line, a flow so 200 % wraps. A count the profile did not give is left out.
 // https://github.com/bluesky-social/social-app/blob/main/src/screens/Profile/Header/Metrics.tsx#ProfileHeaderMetrics
 // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/feed/FeedScreen.kt#ProfileHeaderMetrics
-// not ported: Metrics' links to the followers and the follows lists (the public profile gives their counts only), formatCount and plural (fixed words)
+// not ported: Metrics' links to the followers and the follows lists (the public profile gives their counts only), formatCount (compactCount is its own)
+// The word follows the raw count, as Metrics' plural(): follower, followers, post, posts; following stays.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileHeaderMetrics(followers: String?, following: String?, posts: String?) {
+private fun ProfileHeaderMetrics(followers: Long?, following: Long?, posts: Long?) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        followers?.let { MetricsItem(it, "followers") }
-        following?.let { MetricsItem(it, "following") }
-        posts?.let { MetricsItem(it, "posts") }
+        followers?.let { MetricsItem(compactCount(it), pluralStringResource(R.plurals.profile_followers, it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())) }
+        following?.let { MetricsItem(compactCount(it), pluralStringResource(R.plurals.profile_following, it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())) }
+        posts?.let { MetricsItem(compactCount(it), pluralStringResource(R.plurals.profile_posts, it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())) }
     }
 }
 

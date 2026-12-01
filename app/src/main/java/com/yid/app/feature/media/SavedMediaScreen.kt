@@ -34,9 +34,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.yid.app.R
 import com.yid.app.feature.BarAction
 import com.yid.app.navigation.LocalReadableInset
 import com.yid.app.ui.component.BarTitle
@@ -76,6 +78,28 @@ fun SavedMediaScreen(
     viewModel: SavedMediaViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    SavedMediaContent(
+        state = state,
+        onBack = onBack,
+        onOpenPost = onOpenPost,
+        onDeleteAccount = viewModel::deleteAccount,
+        onDeletePost = viewModel::deletePost
+    )
+}
+
+/**
+ * The body of SavedMediaScreen with its state in and its actions out, so a test draws it with fixed data.
+ * https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/storage/SavedMediaScreen.kt#SavedMediaScreen
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SavedMediaContent(
+    state: SavedMediaUiState,
+    onBack: () -> Unit,
+    onOpenPost: (String) -> Unit,
+    onDeleteAccount: (String) -> Unit,
+    onDeletePost: (String) -> Unit
+) {
     val context = LocalContext.current
 
     // The bar folds away going down and returns going up, the grid full screen, as LinkedOut's SavedMediaScreen.
@@ -123,7 +147,7 @@ fun SavedMediaScreen(
             ) {
                 item(key = "total", span = { GridItemSpan(maxLineSpan) }, contentType = "total") {
                     Text(
-                        "${state.fileCount} files, " + Formatter.formatShortFileSize(context, state.totalBytes),
+                        pluralStringResource(R.plurals.files, state.fileCount, state.fileCount) + ", " +Formatter.formatShortFileSize(context, state.totalBytes),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center,
@@ -146,11 +170,11 @@ fun SavedMediaScreen(
                     }
                 ) { row ->
                     when (row) {
-                        is SavedHeader -> AccountHeader(row, onDelete = { viewModel.deleteAccount(row.handle) })
+                        is SavedHeader -> AccountHeader(row, onDelete = { onDeleteAccount(row.handle) })
                         is SavedPostBar -> PostBar(
                             row,
                             onOpen = { onOpenPost(row.postId) },
-                            onDelete = { viewModel.deletePost(row.postId) }
+                            onDelete = { onDeletePost(row.postId) }
                         )
                         is SavedCell -> Cell(row, onOpen = { onOpenPost(row.postId) })
                     }
@@ -173,7 +197,7 @@ private fun AccountHeader(header: SavedHeader, onDelete: () -> Unit, modifier: M
         Column(Modifier.weight(1f)) {
             Text("@${header.handle}", style = MaterialTheme.typography.titleSmall)
             Text(
-                "${header.files} files, " + Formatter.formatShortFileSize(context, header.bytes),
+                pluralStringResource(R.plurals.files, header.files, header.files) + ", " +Formatter.formatShortFileSize(context, header.bytes),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -194,7 +218,7 @@ private fun PostBar(bar: SavedPostBar, onOpen: () -> Unit, onDelete: () -> Unit,
     ) {
         QuietButton(onClick = onOpen) {
             Text(
-                "${bar.files} file${if (bar.files == 1) "" else "s"}, " + Formatter.formatShortFileSize(context, bar.bytes)
+                pluralStringResource(R.plurals.files, bar.files, bar.files) + ", " +Formatter.formatShortFileSize(context, bar.bytes)
             )
         }
         BoldIconButton(onClick = onDelete) {
