@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -57,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import com.yid.app.R
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -466,9 +467,7 @@ private fun PostBody(
         }
 
         post.stats?.takeIf { showCounts }?.let { stats ->
-            HorizontalDivider()
             StatsLine(stats)
-            HorizontalDivider()
         }
 
         val url = post.permalink
@@ -488,22 +487,48 @@ private fun PostBody(
     }
 }
 
-/** Every count the source gave, spelled out. Counts it did not give are not guessed. */
+/**
+ * Every count the source gave, one item per count in a wrapping row, the number bold and its word beside it from the
+ * count's plural (ThreadItemAnchor's row of counts, Metrics' plural()). Counts it did not give are not guessed.
+ * https://github.com/bluesky-social/social-app/blob/main/src/screens/PostThread/components/ThreadItemAnchor.tsx#ThreadItemAnchor
+ * https://github.com/bluesky-social/social-app/blob/main/src/screens/Profile/Header/Metrics.tsx#ProfileHeaderMetrics
+ * The FlowRow call, its spacedBy arrangements: https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation-layout/samples/src/main/java/androidx/compose/foundation/layout/samples/FlowRowSample.kt#SimpleFlowRow
+ */
+// not ported: ThreadItemAnchor (the rest of the anchor post: avatar, name, text, embeds, view and bookmark counts, controls,
+// the links to the reposts and quotes lists, the border line and the hiding of a zero count)
+// not ported: ProfileHeaderMetrics (the followers, following and posts counts of a profile, drawn by ProfileHeader)
+// not ported: SimpleFlowRow (the sample's padding, wrapContentHeight and its demo items)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StatsLine(stats: PostStats) {
-    val parts = listOfNotNull(
-        stats.replies?.let { "${compactCount(it)} replies" },
-        stats.reposts?.let { "${compactCount(it)} reposts" },
-        stats.quotes?.let { "${compactCount(it)} quotes" },
-        stats.likes?.let { "${compactCount(it)} likes" }
-    )
-    if (parts.isEmpty()) return
+internal fun StatsLine(stats: PostStats) {
+    val replyCount = stats.replies
+    val repostCount = stats.reposts
+    val quoteCount = stats.quotes
+    val likeCount = stats.likes
+    val hasEngagement = replyCount != null || repostCount != null || quoteCount != null || likeCount != null
+    if (!hasEngagement) return
+    // flex_wrap, align_center, rowGap gap_sm, columnGap gap_lg
+    FlowRow(
+        Modifier.fillMaxWidth(1f),
+        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        replyCount?.let { Plural(it, R.plurals.post_replies) }
+        repostCount?.let { Plural(it, R.plurals.post_reposts) }
+        quoteCount?.let { Plural(it, R.plurals.post_quotes) }
+        likeCount?.let { Plural(it, R.plurals.post_likes) }
+    }
+}
+
+// formatPostStatCount then Plural in one Text, the look of MTGA's and Frontr's counts: one item per count, never cut.
+@Composable
+private fun Plural(value: Int, plurals: Int) {
     Text(
-        parts.joinToString("   "),
+        compactCount(value) + " " + pluralStringResource(plurals, value),
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Medium,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth()
+        softWrap = false,
+        maxLines = 1
     )
 }
 
