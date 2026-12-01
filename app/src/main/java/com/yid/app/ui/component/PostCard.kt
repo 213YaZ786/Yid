@@ -213,13 +213,35 @@ private fun NameRow(post: Post, unread: Boolean, modifier: Modifier = Modifier) 
         // Handle and time joined with a comma, as AOSP Dialer's CallLogEntryText.java (https://android.googlesource.com/platform/packages/apps/Dialer/+/refs/heads/main/java/com/android/dialer/calllogutils/CallLogEntryText.java).
         // Without a name the first line already shows the handle, so only the time stays.
         val time = relativeTime(post.publishedAtMillis)
-        Text(
-            if (post.authorName.isBlank()) time else "@${post.authorHandle}, $time",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        // Bluesky's PostMeta (https://raw.githubusercontent.com/bluesky-social/social-app/main/src/view/com/util/PostMeta.tsx#PostMeta):
+        // the handle shrinks to one line, the time beside it never does.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (post.authorName.isBlank()) {
+                Text(
+                    time,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            } else {
+                Text(
+                    "@${post.authorHandle},",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(
+                    " $time",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
     }
 }
 
