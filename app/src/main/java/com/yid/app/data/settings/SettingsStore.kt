@@ -106,7 +106,9 @@ data class Settings(
      * name. An unknown name in the file falls back to the default with the rest of the settings (see load).
      * https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/data/settings/SettingsStore.kt#launchRefresh
      */
-    val launchRefresh: SyncFrequency = defaultSyncFrequency
+    val launchRefresh: SyncFrequency = defaultSyncFrequency,
+    /** Home opens where it was left (kit KeptPlace). A file written before this field reads true. */
+    val keepPlace: Boolean = true
 )
 
 /**

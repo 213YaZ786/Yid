@@ -23,7 +23,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.yid.app.core.media.VideoSource
 import com.yid.app.core.model.MediaItem
+import org.koin.compose.koinInject
 import com.yid.app.core.model.MediaType
 import com.yid.app.core.model.Post
 import androidx.media3.common.MediaItem as PlayableItem
@@ -93,8 +95,12 @@ fun rememberInlineTarget(
 internal fun InlineVideo(url: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var failed by remember(url) { mutableStateOf(false) }
+    // The video is read through the public-only client (OkHttpDataSource.Factory on PublicOnlyDns), see core/media/VideoSource.
+    // https://raw.githubusercontent.com/androidx/media/release/libraries/datasource_okhttp/src/main/java/androidx/media3/datasource/okhttp/OkHttpDataSource.java#Factory
+    // not ported: Factory itself (VideoSource wraps it, the player is given the factory)
+    val videoSource: VideoSource = koinInject()
     val exo = remember(url) {
-        SafePlayer.build(context).apply {
+        SafePlayer.build(context, videoSource).apply {
             setMediaItem(PlayableItem.fromUri(url))
             repeatMode = Player.REPEAT_MODE_ALL
             volume = 0f

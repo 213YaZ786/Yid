@@ -27,7 +27,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import com.yid.app.core.media.VideoSource
 import com.yid.app.core.media.rememberMediaSource
+import org.koin.compose.koinInject
 import com.yid.app.core.model.MediaItem
 import com.yid.app.core.model.MediaType
 import com.yid.app.ui.component.BoldButton
@@ -114,8 +116,10 @@ private fun VideoPage(item: MediaItem, url: String, active: Boolean) {
     // GIFs have no sound. Videos follow the setting, and the button below.
     var muted by remember(url) { mutableStateOf(isGif || policy.startMuted) }
 
+    // Read through the public-only client, see core/media/VideoSource.
+    val videoSource: VideoSource = koinInject()
     val exo = remember(url) {
-        SafePlayer.build(context).apply {
+        SafePlayer.build(context, videoSource).apply {
             setMediaItem(PlayableItem.fromUri(url))
             if (isGif) repeatMode = Player.REPEAT_MODE_ALL
         }

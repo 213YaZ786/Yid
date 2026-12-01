@@ -93,6 +93,7 @@ fun FeedScreen(
     if (confirmUnfollow) {
         ZoneAlertDialog(
             onDismissRequest = { confirmUnfollow = false },
+            refuseObscuredTaps = true,
             title = { Text("Unfollow?") },
             confirmButton = {
                 QuietButton(onClick = {

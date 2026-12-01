@@ -92,8 +92,14 @@ fun SearchScreen(
     // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/search/SearchScreen.kt#SearchScreen
     // The title shows once the field, the list's first row, has scrolled away (the validated picture, as Yiḍ's FeedScreen headerGone).
     // not ported: AnimatedVisibility of the Clear icon, Crossfade of the status line, animateItem of that line (point 18, the animations)
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // The row folds only when the list can scroll (enterAlwaysScrollBehavior's canScroll, which Material's
+    // TopAppBarState reads before it moves heightOffset):
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#enterAlwaysScrollBehavior
+    // not ported: enterAlwaysScrollBehavior's snapAnimationSpec, flingAnimationSpec and state (the defaults, as before)
     val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(
+        canScroll = { listState.canScrollForward || listState.canScrollBackward }
+    )
     val headerGone by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),

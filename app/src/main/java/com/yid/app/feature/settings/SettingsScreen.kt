@@ -361,6 +361,11 @@ fun SettingsScreen(
                 value = startTabLabel(settings.startTab), summary = startTabLabel(settings.startTab),
                 onClick = { dialog = OpenDialog.START_TAB }
             ),
+            SettingsSwitchTile(
+                id = "keepPlace", name = "Keep my place", title = "Keep my place", icon = YidIcons.Bookmark,
+                summary = "Home opens where you left it.",
+                checked = settings.keepPlace, onChange = viewModel::setKeepPlace
+            ),
             // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/settings/SettingsScreen.kt#SettingsScreen
             // The state is the stop's label, a tap opens RefreshDialog.
             SettingsActionTile(
@@ -647,8 +652,12 @@ fun SettingsScreen(
             onSelect = viewModel::setInterval,
             onDismiss = { dialog = OpenDialog.NONE }
         )
+        // The dangerous dialog refuses a tap drawn under another app's window: the kit's ZoneAlertDialog parameter
+        // (ui/component/ZoneDialog.kt, filterTouchesWhenObscured on the dialog's decor view).
+        // not ported: ZoneAlertDialog itself (the kit's copy is called as it is)
         OpenDialog.CLEAR -> ZoneAlertDialog(
             onDismissRequest = { dialog = OpenDialog.NONE },
+            refuseObscuredTaps = true,
             title = { Text("Clear saved posts?") },
             text = {
                 Text("Posts saved on this phone will be deleted. They load again the next time you open an account.")

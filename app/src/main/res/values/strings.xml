@@ -34,6 +34,15 @@
         <item quantity="one">quote</item>
         <item quantity="other">quotes</item>
     </plurals>
+    <!-- Home's button back to the top, with the unread posts above the place kept. -->
+    <plurals name="new_above">
+        <item quantity="one">%d new</item>
+        <item quantity="other">%d new</item>
+    </plurals>
+    <plurals name="new_above_label">
+        <item quantity="one">%d new post above, back to the top</item>
+        <item quantity="other">%d new posts above, back to the top</item>
+    </plurals>
     <plurals name="post_likes">
         <item quantity="one">like</item>
         <item quantity="other">likes</item>

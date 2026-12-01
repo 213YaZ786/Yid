@@ -19,6 +19,8 @@ import com.yid.app.data.cache.FeedCache
 import com.yid.app.data.repository.FeedRepository
 import com.yid.app.data.repository.TimelineRepository
 import com.yid.app.data.read.ReadMarks
+import com.yid.app.data.read.FeedPlaces
+import com.yid.app.core.media.VideoSource
 import com.yid.app.data.settings.SettingsStore
 import com.yid.app.feature.accounts.AccountsViewModel
 import com.yid.app.feature.post.PostDetailViewModel
@@ -57,6 +59,10 @@ val appModule = module {
     }
     single { OfflineMedia(androidContext()) }
     single { ReadMarks(androidContext()) }
+    // Where Home was left, per feed (kit FeedPlaces): one file, read once.
+    single { FeedPlaces(androidContext().filesDir) }
+    // The one client videos are read through, public addresses only (point 31).
+    single { VideoSource() }
     single { MediaSavingNotice(androidContext(), get(named("appScope"))) }
     single { AutoMediaDownloader(get(), get(), get(), get(), get(), get()) }
     single { AccountStore(androidContext()) }

@@ -81,6 +81,12 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yid.app.data.read.ReadMarks
+import com.yid.app.data.read.FeedPlaces
+import com.yid.app.ui.component.MarkSeenPassed
+import com.yid.app.ui.component.rememberKeptPlace
+import com.yid.app.ui.component.unreadAbove
+import androidx.compose.ui.res.pluralStringResource
+import com.yid.app.R
 import com.yid.app.navigation.LocalReadableInset
 import com.yid.app.core.media.MediaDownloader
 import com.yid.app.data.settings.SettingsStore
@@ -131,7 +137,21 @@ fun TimelineScreen(
     val downloader: MediaDownloader = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
-    val listState = rememberLazyListState()
+    // Home opens where it was left, per feed: the shown folder, "" for All (kit KeptPlace; requestScrollToItem of
+    // LazyListState inside). Off for Liked and Archived, which are views of PostMarks, not feeds.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/LazyListState.kt#requestScrollToItem
+    // not ported: requestScrollToItem (LazyListState's own, called by the kit's rememberKeptPlace)
+    val feedPlaces: FeedPlaces = koinInject()
+    val postIds = remember(state.posts) { state.posts.map { it.id } }
+    val postTimes = remember(state.posts) { state.posts.map { it.publishedAtMillis } }
+    val listState = rememberKeptPlace(
+        feed = state.folder ?: "",
+        ids = postIds,
+        times = postTimes,
+        header = 1,
+        places = feedPlaces,
+        enabled = settings.keepPlace && special == null
+    )
 
     val scope = rememberCoroutineScope()
     var viewing by remember { mutableStateOf<Pair<Post, Int>?>(null) }
@@ -389,15 +409,11 @@ fun TimelineScreen(
                 // subtracting it.
                 val headerCount = 1
 
-                LaunchedEffect(listState, state.posts, headerCount) {
-                    snapshotFlow { listState.firstVisibleItemIndex }
-                        .collect { first ->
-                            val past = first - headerCount
-                            if (past > 0) {
-                                marks.markRead(state.posts.take(past).map { it.id })
-                            }
-                        }
-                }
+                // Only a post that was on screen is marked read when passed (Bluesky's List onItemSeen): the posts a kept
+                // place or the way back to the top jumped over stay unread.
+                // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/view/com/util/List.tsx#onItemSeen
+                // not ported: onItemSeen itself (the kit's MarkSeenPassed is its port)
+                MarkSeenPassed(listState, postIds, headerCount) { seen -> scope.launch { marks.markRead(seen) } }
                 LazyColumn(
                     state = listState,
                     // Horizontal padding rather than a narrower list, so a
@@ -459,9 +475,16 @@ fun TimelineScreen(
                 val showBackToTop by remember {
                     derivedStateOf { listState.firstVisibleItemIndex >= BACK_TO_TOP_AFTER }
                 }
+                val newAbove = unreadAbove(listState, postIds, 1) { marksReady && it !in readIds }
                 ScrollUpButton(
-                    visible = showBackToTop,
+                    visible = showBackToTop || newAbove > 0,
                     icon = YidIcons.ArrowUp,
+                    text = if (newAbove > 0) pluralStringResource(R.plurals.new_above, newAbove, newAbove) else null,
+                    label = if (newAbove > 0) {
+                        pluralStringResource(R.plurals.new_above_label, newAbove, newAbove)
+                    } else {
+                        "Back to the top"
+                    },
                     onClick = { scope.launch { listState.animateScrollToItem(0) } },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)

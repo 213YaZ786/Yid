@@ -164,6 +164,10 @@ class SettingsViewModel(
 
     fun setStartTab(tab: StartTab) = store.update { it.copy(startTab = tab) }
 
+    // Stores the switch as setStartTab above does (the choice in the settings file, nothing else).
+    // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/settings/SettingsViewModel.kt#setSyncFrequency
+    fun setKeepPlace(enabled: Boolean) = store.update { it.copy(keepPlace = enabled) }
+
     // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/settings/SettingsViewModel.kt#setSyncFrequency
     // As Feeder's setSyncFrequency stores the choice (not ported: its schedulePeriodicRssSync, nothing runs in the background):
     // https://github.com/spacecowboy/Feeder/blob/master/app/src/main/java/com/nononsenseapps/feeder/archmodel/SettingsStore.kt#setSyncFrequency

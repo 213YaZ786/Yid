@@ -16,6 +16,17 @@ import androidx.compose.ui.unit.dp
  */
 object YidIcons {
 
+    // "Keep my place". Material Symbols Rounded, fill 0, the SVG's path with its viewBox's 960 shift in the first move
+    // (viewBox 0 -960 960 960 there, viewport 0 0 960 960 here: m480-240 reads M480,720).
+    // https://raw.githubusercontent.com/google/material-design-icons/master/symbols/web/bookmark/materialsymbolsrounded/bookmark_24px.svg#bookmark
+    val Bookmark: ImageVector by lazy {
+        val pathData = "M480,720l-168,72q-40,17-76-6.5T200,719v-519q0-33,23.5-56.5T280,120h400q33,0,56.5,23.5T760,200v519" +
+            "q0,43-36,66.5t-76,6.5l-168-72Zm0-88,200,86v-518H280v518l200-86Zm0-432H280h400-200Z"
+        ImageVector.Builder("Bookmark", 24.dp, 24.dp, viewportWidth = 960f, viewportHeight = 960f)
+            .addPath(pathData = PathParser().parsePathString(pathData).toNodes(), fill = SolidColor(Color.Black))
+            .build()
+    }
+
     val Home: ImageVector by lazy {
         build("Home", "M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z")
     }
