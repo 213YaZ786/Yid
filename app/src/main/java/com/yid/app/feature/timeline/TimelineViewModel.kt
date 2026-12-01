@@ -47,6 +47,11 @@ class TimelineViewModel(
     private val feedCache: FeedCache
 ) : ViewModel() {
 
+    // Hides the posts already read in [feed] ("" for All), or shows them again. Stored as setKeepPlace stores its switch.
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/settings/SettingsViewModel.kt#setKeepPlace
+    fun setHideRead(feed: String, enabled: Boolean) =
+        settings.update { it.copy(hideRead = it.hideRead + (feed to enabled)) }
+
     private val _state = MutableStateFlow(TimelineUiState())
     val state: StateFlow<TimelineUiState> = _state.asStateFlow()
 

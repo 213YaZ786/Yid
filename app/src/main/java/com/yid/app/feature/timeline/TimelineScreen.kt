@@ -19,6 +19,7 @@ import com.yid.app.ui.component.PullRevealBox
 import com.yid.app.ui.component.AppBarWithSearch
 import com.yid.app.ui.component.BannerAction
 import com.yid.app.ui.component.CapsuleMenuOffset
+import com.yid.app.ui.component.CheckableDropdownMenuItem
 import com.yid.app.ui.component.DropdownMenuGroup
 import com.yid.app.ui.component.FolderSwitch
 import com.yid.app.ui.component.GlassMenu
@@ -120,13 +121,26 @@ fun TimelineScreen(
     val postMarks: PostMarks = koinInject()
     val marked by postMarks.marks.collectAsState()
     var special by rememberSaveable { mutableStateOf<String?>(null) }
-    val state = remember(loaded, marked, special) {
+    val unfiltered = remember(loaded, marked, special) {
         when (special) {
             LIKED -> loaded.copy(posts = marked.liked.sortedByDescending { it.publishedAtMillis }, folder = LIKED, canLoadMore = false)
             ARCHIVED -> loaded.copy(posts = marked.archived.sortedByDescending { it.publishedAtMillis }, folder = ARCHIVED, canLoadMore = false)
             else -> if (marked.archived.isEmpty()) loaded else loaded.copy(posts = loaded.posts.filterNot { marked.isArchived(it.id) })
         }
     }
+    // Hide read (NetNewsWire's readFiltered, kept per feed): the list leaves out the posts read when the snapshot was
+    // taken, which is renewed only when the filter, the feed, the newest post or the marks' readiness change, so a post
+    // read while scrolling stays and older pages do not move the list. Liked and Archived are never filtered.
+    val marks: ReadMarks = koinInject()
+    val readIds by marks.read.collectAsState()
+    val marksReady by marks.readyState.collectAsState()
+    val settingsStore: SettingsStore = koinInject()
+    val settings by settingsStore.settings.collectAsState()
+    val feed = unfiltered.folder ?: ""
+    val hiding = special == null && readFiltered(settings.hideRead, feed)
+    val newestId = unfiltered.posts.firstOrNull()?.id
+    val readSnapshot = remember(hiding, feed, newestId, marksReady) { if (hiding && marksReady) readIds else emptySet() }
+    val state = remember(unfiltered, readSnapshot) { unfiltered.copy(posts = withoutRead(unfiltered.posts, readSnapshot)) }
     // The threshold is felt in the indicator itself; this answers the end of
     // a refresh the reader pulled: done, or a refusal when nothing came.
     val askedRefresh = rememberRefreshHaptics(
@@ -135,8 +149,6 @@ fun TimelineScreen(
     )
     val uriHandler = LocalUriHandler.current
     val downloader: MediaDownloader = koinInject()
-    val settingsStore: SettingsStore = koinInject()
-    val settings by settingsStore.settings.collectAsState()
     // Home opens where it was left, per feed: the shown folder, "" for All (kit KeptPlace; requestScrollToItem of
     // LazyListState inside). Off for Liked and Archived, which are views of PostMarks, not feeds.
     // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/LazyListState.kt#requestScrollToItem
@@ -225,7 +237,9 @@ fun TimelineScreen(
     val feedMenu: @Composable () -> Unit = {
         GlassMenu(expanded = feedsOpen, onDismissRequest = { feedsOpen = false }, contentOffset = CapsuleMenuOffset) {
             // No Clear row: a feed is chosen, not cleared.
-            DropdownMenuGroup(index = 0, count = 2) {
+            // The third group, Hide read, only while a feed is shown, not Liked or Archived.
+            val groups = if (special == null) 3 else 2
+            DropdownMenuGroup(index = 0, count = groups) {
                 SelectableDropdownMenuItem(selected = state.folder == null, onClick = { showFeed(null) }, text = "All", count = followed.size)
                 if (state.folders.size > 1) {
                     state.folders.forEach { name ->
@@ -238,11 +252,12 @@ fun TimelineScreen(
                     }
                 }
             }
-            DropdownMenuGroup(index = 1, count = 2) {
+            DropdownMenuGroup(index = 1, count = groups) {
                 listOf(LIKED, ARCHIVED).forEach { name ->
                     SelectableDropdownMenuItem(selected = state.folder == name, onClick = { showFeed(name) }, text = name)
                 }
             }
+            if (special == null) HideReadGroup(checked = hiding, onCheckedChange = { viewModel.setHideRead(feed, it) })
         }
     }
     // The capsule's navigation icon: the screen keeps its heading for TalkBack, this wrapper is a heading named "Home", and
@@ -302,10 +317,6 @@ fun TimelineScreen(
     // A post is read once it has gone past the top of the screen. Everything
     // before the first visible row has, by definition, and one pass of the
     // list costs one write rather than one per card.
-    val marks: ReadMarks = koinInject()
-    val readIds by marks.read.collectAsState()
-    val marksReady by marks.readyState.collectAsState()
-
     // No top bar at all. A bar that folds away and comes back still owns a
     // band of the screen the whole time it is on it, which on a phone is
     // several lines of a post. The title and its two actions are the first
@@ -342,7 +353,7 @@ fun TimelineScreen(
 
             // Pull works here too, so a failed refresh at launch does not
             // leave Home stuck until a restart.
-            state.isEmpty && state.errors.isNotEmpty() -> PullRevealBox(
+            unfiltered.isEmpty && state.errors.isNotEmpty() -> PullRevealBox(
                 isRefreshing = state.loading,
                 onRefresh = {
                     askedRefresh()
@@ -429,7 +440,17 @@ fun TimelineScreen(
                 ) {
                     item(key = "home-header") { banner() }
 
-                    if (state.posts.isEmpty() && !state.loading && state.folder != null) {
+                    // Every post read and hidden: the way to show them, a row so the pull still works.
+                    if (hiding && state.posts.isEmpty() && unfiltered.posts.isNotEmpty()) {
+                        item(key = "all-read") {
+                            AllReadState(
+                                onShowRead = { viewModel.setHideRead(feed, false) },
+                                modifier = Modifier.fillParentMaxHeight(0.7f).animateItem()
+                            )
+                        }
+                    }
+
+                    if (unfiltered.posts.isEmpty() && !state.loading && state.folder != null) {
                         item(key = "folder-empty") {
                             EmptyState(
                                 title = "Nothing in ${state.folder} yet",
@@ -570,6 +591,27 @@ private fun EmptyState(
         actionLabel = actionLabel,
         onAction = onAction,
         modifier = modifier.fillMaxSize()
+    )
+}
+
+// The feed menu's third group: one checkable row, "Hide read" (GlassMenu's CheckableDropdownMenuItem).
+// https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/ui/component/GlassMenu.kt#CheckableDropdownMenuItem
+@Composable
+internal fun HideReadGroup(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    DropdownMenuGroup(index = 2, count = 3) {
+        CheckableDropdownMenuItem(checked = checked, onCheckedChange = onCheckedChange, text = "Hide read")
+    }
+}
+
+// The empty state of a feed whose posts are all read and hidden: Show read turns the filter off for that feed.
+@Composable
+internal fun AllReadState(onShowRead: () -> Unit, modifier: Modifier = Modifier) {
+    EmptyState(
+        title = "All read",
+        message = "Pull down to look for new posts.",
+        actionLabel = "Show read",
+        onAction = onShowRead,
+        modifier = modifier
     )
 }
 

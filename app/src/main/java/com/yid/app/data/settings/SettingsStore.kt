@@ -108,7 +108,13 @@ data class Settings(
      */
     val launchRefresh: SyncFrequency = defaultSyncFrequency,
     /** Home opens where it was left (kit KeptPlace). A file written before this field reads true. */
-    val keepPlace: Boolean = true
+    val keepPlace: Boolean = true,
+    /**
+     * Which feeds hide the posts already read (Home's "Hide read"), by feed: the folder's name, "" for All. A feed
+     * without an entry shows everything; a file written before this field reads empty.
+     * https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/data/settings/SettingsStore.kt#keepPlace
+     */
+    val hideRead: Map<String, Boolean> = emptyMap()
 )
 
 /**
