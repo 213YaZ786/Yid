@@ -31,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import com.yid.app.feature.post.facetText
@@ -64,6 +67,8 @@ fun PostCard(
     showStats: Boolean = true,
     /** Arrived since the last visit and not yet scrolled past. */
     unread: Boolean = false,
+    /** Opens the author's profile (its handle) when the name row or the avatar is tapped; null leaves them opening the post. */
+    onOpenProfile: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val compact = LocalDisplayPrefs.current.compact
@@ -91,8 +96,21 @@ fun PostCard(
 
             // Header as PostDetailScreen.kt's PostBody (https://github.com/213YaZ786/Yid/blob/main/app/src/main/java/com/yid/app/feature/post/PostDetailScreen.kt#PostBody):
             // the avatar, then the name with @handle under it. The time joins the handle line, and the dot the name.
-            // not ported: PostBody's profile-tap Surface (the card's own tap opens the post).
+            // PostBody's profile-tap Surface, here a clickable on the header row: the avatar and the name row open the
+            // author's profile (a repost shows its original author, so authorHandle is the one), a long press still opens
+            // the hold menu, the rest of the card opens the post (Bluesky's own app).
+            // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/ui/component/PostCard.kt#PostCard
             Row(
+                modifier = if (!copy && onOpenProfile != null) {
+                    Modifier
+                        .clip(ShapeDefaults.Large)
+                        .semantics { contentDescription = "Open ${post.authorName.ifBlank { "@${post.authorHandle}" }}" }
+                        .combinedClickable(
+                            role = Role.Button,
+                            onClick = { tap.tick(); onOpenProfile(post.authorHandle) },
+                            onLongClick = actions::open
+                        )
+                } else Modifier,
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

@@ -51,6 +51,10 @@ import com.yid.app.data.settings.SettingsStore
 import com.yid.app.feature.media.MediaViewer
 import com.yid.app.navigation.LocalReadableInset
 import com.yid.app.ui.component.PostCard
+import com.yid.app.ui.component.PageGutter
+import com.yid.app.ui.component.pageCanScroll
+import androidx.compose.ui.res.pluralStringResource
+import com.yid.app.R
 import com.yid.app.ui.icon.YidIcons
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -61,6 +65,7 @@ import org.koin.compose.koinInject
 fun SearchScreen(
     onBack: () -> Unit,
     onOpenPost: (Post) -> Unit,
+    onOpenFeed: (String) -> Unit,
     /** A tag tapped in a post opens Search with it typed in. */
     initialQuery: String? = null,
     viewModel: SearchViewModel = koinViewModel()
@@ -97,10 +102,9 @@ fun SearchScreen(
     // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#enterAlwaysScrollBehavior
     // not ported: enterAlwaysScrollBehavior's snapAnimationSpec, flingAnimationSpec and state (the defaults, as before)
     val listState = rememberLazyListState()
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(
-        canScroll = { listState.canScrollForward || listState.canScrollBackward }
-    )
-    val headerGone by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    // Point 40: the row leaves on the way down and returns only at the list's top (exitUntilCollapsed, canScroll of PageScroll.kt).
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's ground is painted under the whole app, see MainActivity.
@@ -111,19 +115,25 @@ fun SearchScreen(
         topBar = {
             FloatingTopBar(
                 scrollBehavior = scrollBehavior,
-                title = { if (headerGone) BarTitle("Search") },
+                title = { BarTitle("Search") },
                 navigationIcon = { BarAction(YidIcons.ArrowBack, "Back", onBack) }
             )
         }
     ) { padding ->
+        // One line, only for a state (requests.md point 38): nothing saved, or no match; the count is in the field.
         val hint = when {
             !state.loaded -> null
-            state.savedCount == 0 -> "Nothing saved yet. Posts you read are kept here and can be searched offline."
-            typed.isBlank() -> "Search through ${state.savedCount} posts saved on this phone, offline. " +
-                "Words can be in any order."
-            state.results.isEmpty() -> "No saved post matches."
+            state.savedCount == 0 -> "Nothing saved yet"
+            typed.isBlank() -> null
+            state.results.isEmpty() -> "No saved post matches"
             else -> null
         }
+        val placeholder = if (state.loaded && state.savedCount > 0) {
+            pluralStringResource(
+                R.plurals.search_saved_posts, state.savedCount,
+                java.text.NumberFormat.getIntegerInstance().format(state.savedCount)
+            )
+        } else "Search saved posts"
 
         LazyColumn(
             state = listState,
@@ -142,7 +152,7 @@ fun SearchScreen(
                 GlassSearchField(
                     value = typed,
                     onValueChange = viewModel::setQuery,
-                    placeholder = "Search saved posts",
+                    placeholder = placeholder,
                     leadingIcon = { Icon(YidIcons.Search, contentDescription = null) },
                     trailingIcon = {
                         if (typed.isNotEmpty()) {
@@ -160,7 +170,7 @@ fun SearchScreen(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                     focusRequester = focusRequester,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter)
                 )
             }
 
@@ -180,7 +190,7 @@ fun SearchScreen(
                         if (state.results.size == 1) "1 post" else "${state.results.size} posts",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp)
                     )
                 }
             }
@@ -192,6 +202,7 @@ fun SearchScreen(
                         focus.clearFocus()
                         onOpenPost(post)
                     },
+                    onOpenProfile = onOpenFeed,
                     onOpenLink = { uriHandler.openUri(it) },
                     onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
                     showStats = settings.showCounts,

@@ -231,6 +231,7 @@ private fun YidNavHost(navController: NavHostController) {
                     SearchScreen(
                         onBack = { navController.popBackStack() },
                         initialQuery = entry.arguments?.getString("query"),
+                        onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) },
                         onOpenPost = { post -> navController.navigate(Routes.post(post.id, post.cacheOwner())) }
                     )
                 }
@@ -252,7 +253,8 @@ private fun YidNavHost(navController: NavHostController) {
                         onBack = { navController.popBackStack() },
                         onOpenPost = { post ->
                             navController.navigate(Routes.post(post.id, entry.arguments?.getString("handle").orEmpty()))
-                        }
+                        },
+                        onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) }
                     )
                 }
                 }
@@ -449,7 +451,9 @@ private fun MainTabs(
                         TopDestination.TIMELINE -> TimelineScreen(
                             onOpenAccounts = { go(TopDestination.ACCOUNTS.ordinal) },
                             onOpenPost = onOpenPost,
-                            onOpenSearch = onOpenSearch
+                            onOpenSearch = onOpenSearch,
+                            onOpenFolders = onOpenFolders,
+                            onOpenFeed = onOpenFeed
                         )
                         // Every scrolling screen takes the inset, so no margin of a
                         // tablet is a dead zone.

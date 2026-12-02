@@ -32,6 +32,9 @@ import android.widget.Toast
 import android.content.ClipboardManager
 import com.yid.app.core.model.Actor
 import com.yid.app.ui.component.EmptyZone
+import com.yid.app.ui.component.PageGutter
+import androidx.compose.ui.res.pluralStringResource
+import com.yid.app.R
 import com.yid.app.ui.component.BoldButton
 import com.yid.app.navigation.LocalReadableInset
 import com.yid.app.ui.component.FolderDialog
@@ -239,9 +242,9 @@ fun AccountsScreen(
             modifier = Modifier.fillMaxSize(),
             // The capsule is the first row of the list, so the whole screen scrolls, under the status bar too.
             contentPadding = PaddingValues(
-                start = 16.dp + LocalReadableInset.current,
+                start = PageGutter + LocalReadableInset.current,
                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-                end = 16.dp + LocalReadableInset.current,
+                end = PageGutter + LocalReadableInset.current,
                 bottom = 16.dp + LocalDockPadding.current
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -261,7 +264,12 @@ fun AccountsScreen(
                                 searchIcon = YidIcons.Search,
                                 value = query,
                                 onValueChange = { query = it },
-                                hints = listOf("Search ${rows.size} accounts or open a handle", "Search ${rows.size} accounts"),
+                                // The folder shown is what is counted; an empty one never says "Search 0 accounts".
+                                // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/accounts/AccountsScreen.kt#AccountsScreen
+                                hints = if (inFolder.isEmpty()) listOf("Search or open a handle", "Search") else listOf(
+                                    pluralStringResource(R.plurals.search_accounts_or_handle, inFolder.size, inFolder.size),
+                                    pluralStringResource(R.plurals.search_accounts, inFolder.size, inFolder.size)
+                                ),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = searchActions
                             )
@@ -395,6 +403,17 @@ fun AccountsScreen(
 
             if (rows.isEmpty() && trimmed.isEmpty()) {
                 item(key = "empty") { EmptyState(Modifier.fillParentMaxHeight(0.7f)) }
+            } else if (folder != null && inFolder.isEmpty() && trimmed.isEmpty()) {
+                // Each state says its own words (requests.md point 38): a folder with no account.
+                item(key = "folder-empty") {
+                    EmptyZone(
+                        title = "Nothing in $folder",
+                        message = "File accounts here in Folders.",
+                        actionLabel = "Open Folders",
+                        onAction = onOpenFolders,
+                        modifier = Modifier.fillParentMaxHeight(0.7f)
+                    )
+                }
             }
         }
     }
@@ -533,9 +552,7 @@ private fun Hint(text: String) {
 private fun EmptyState(modifier: Modifier = Modifier) {
     EmptyZone(
         title = "No accounts yet",
-        message = "Search a name or paste a profile link above, then follow to build your timeline. " +
-            "The list stays on this phone. Only the reads go to Bluesky.",
-        icon = YidIcons.Person,
+        message = "Search a name or paste a profile link above.",
         modifier = modifier
     )
 }

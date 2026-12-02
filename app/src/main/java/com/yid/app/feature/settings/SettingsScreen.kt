@@ -40,6 +40,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import com.yid.app.ui.component.pageCanScroll
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -179,8 +181,6 @@ fun SettingsScreen(
     val mutedStore: MutedWordStore = koinInject()
     val mutedCount = mutedStore.items.collectAsState().value.size
     val mutedLabel = if (mutedCount == 0) "None" else pluralStringResource(R.plurals.muted_words, mutedCount, mutedCount)
-    // The top row folds away going down and returns going up, the content full screen, as LinkedOut's SettingsScreen.
-    val topBarScroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current)
     val uriHandler = LocalUriHandler.current
     val haptics = rememberHaptics()
@@ -219,6 +219,15 @@ fun SettingsScreen(
     // list on a phone, the chosen section's page on a wide window (it starts at the top again for each section).
     val compactScroll = rememberScrollState()
     val detailScroll = rememberSaveable(sectionId, saver = ScrollState.Saver) { ScrollState(0) }
+    // The top row leaves going down and returns only at the page's top, the content full screen. Whether the window is
+    // wide is written by the BoxWithConstraints below, so a drag reads the scroll state FloatingFrame really scrolls
+    // (pageCanScroll): a page that fits does not fold the top row.
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/settings/SettingsScreen.kt#SettingsScreen
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    var wideWindow by remember { mutableStateOf(false) }
+    val topBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        canScroll = { pageCanScroll(if (wideWindow) detailScroll else compactScroll) }
+    )
 
     LaunchedEffect(Unit) { viewModel.measureStorage() }
 
@@ -545,6 +554,7 @@ fun SettingsScreen(
     // still needs its room when the readable column no longer clears it (see YidApp's clearsPill).
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = WidthClass.of(maxWidth) != WidthClass.COMPACT
+        SideEffect { wideWindow = wide }
         val inset = LocalReadableInset.current
         val dockRoom = if (wide && inset >= SideDockClearance) SideDockClearance else 0.dp
         val dockPadding = LocalDockPadding.current

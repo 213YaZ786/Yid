@@ -15,6 +15,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.yid.app.ui.component.pageCanScroll
 import androidx.compose.foundation.layout.size
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -229,6 +231,7 @@ private fun ConversationView(
         PostCard(
             post = item,
             onClick = { onOpenPost(item) },
+            onOpenProfile = onOpenProfile,
             onOpenLink = { uriHandler.openUri(it) },
             onDownload = { downloader.download(it, item.authorHandle, item.permalink) },
             showStats = settings.showCounts,
@@ -240,7 +243,10 @@ private fun ConversationView(
     // The bar folds away going down and returns going up, the list full screen
     // (https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/post/PostDetailScreen.kt#ConversationView).
     // The status and navigation bars are the list's own, the Scaffold takes none (the bar clears the status bar itself).
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // Point 40: it returns only at the list's top, so it never covers the replies.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = Color.Transparent,
@@ -249,6 +255,7 @@ private fun ConversationView(
         topBar = { PostBar(onBack = onBack, onShare = onShare, scrollBehavior = scrollBehavior) }
     ) { padding ->
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         // Horizontal padding rather than a narrower list, so a drag in the
         // margins of a wide window scrolls too.

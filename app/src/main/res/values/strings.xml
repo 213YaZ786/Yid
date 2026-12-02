@@ -51,4 +51,17 @@
         <item quantity="one">like</item>
         <item quantity="other">likes</item>
     </plurals>
+    <!-- Search's field and Accounts' capsule say what they search and how many, never "0". -->
+    <plurals name="search_saved_posts">
+        <item quantity="one">Search %1$s saved post</item>
+        <item quantity="other">Search %1$s saved posts</item>
+    </plurals>
+    <plurals name="search_accounts_or_handle">
+        <item quantity="one">Search %1$s account or open a handle</item>
+        <item quantity="other">Search %1$s accounts or open a handle</item>
+    </plurals>
+    <plurals name="search_accounts">
+        <item quantity="one">Search %1$s account</item>
+        <item quantity="other">Search %1$s accounts</item>
+    </plurals>
 </resources>

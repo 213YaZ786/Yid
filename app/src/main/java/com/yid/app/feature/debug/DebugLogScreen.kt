@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import com.yid.app.ui.component.EmptyZone
+import com.yid.app.ui.component.PageGutter
+import com.yid.app.ui.component.pageCanScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -75,9 +78,9 @@ fun DebugLogScreen(onBack: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     val stamp = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
 
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // Returns only at the list's top: https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
     val listState = rememberLazyListState()
-    val headerGone by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's ground is painted under the whole app, see MainActivity.
@@ -88,26 +91,38 @@ fun DebugLogScreen(onBack: () -> Unit) {
         topBar = {
             FloatingTopBar(
                 scrollBehavior = scrollBehavior,
-                title = { if (headerGone) BarTitle("Activity log") },
+                title = { BarTitle("Activity log") },
                 navigationIcon = { BarAction(YidIcons.ArrowBack, "Back", onBack) },
                 actions = { BarAction(YidIcons.Delete, "Clear", log::clear) }
             )
         },
         snackbarHost = { SnackbarHost(snackbar) }
     ) { padding ->
+        // Nothing recorded: the state alone under the capsule, one title and one instruction (requests.md point 38).
+        // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/debug/DebugLogScreen.kt#DebugLogScreen
+        if (entries.isEmpty()) {
+            EmptyZone(
+                title = "Nothing recorded yet",
+                message = "Open a profile, then come back.",
+                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = LocalReadableInset.current)
+            )
+            return@Scaffold
+        }
+        // One side gutter, PageGutter, set once here: the capsule, the row and the entries start on the same line
+        // (requests.md point 39).
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = LocalReadableInset.current,
-                end = LocalReadableInset.current,
+                start = PageGutter + LocalReadableInset.current,
+                end = PageGutter + LocalReadableInset.current,
                 bottom = 12.dp + navigationBarBottom()
             ).plus(padding),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item(key = "actions") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     BoldButton(onClick = {
@@ -127,20 +142,10 @@ fun DebugLogScreen(onBack: () -> Unit) {
                 }
             }
 
-            if (entries.isEmpty()) {
-                item(key = "empty") {
-                    Text(
-                        "Nothing recorded yet. Open an account or scroll for older posts, then " +
-                            "come back here.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp)
-                    )
-                }
-            } else {
+            run {
                 items(entries.reversed()) { entry ->
                     ZoneSurface(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer
                     ) {

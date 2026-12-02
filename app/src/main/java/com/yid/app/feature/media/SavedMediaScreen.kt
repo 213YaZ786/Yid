@@ -48,6 +48,10 @@ import com.yid.app.ui.component.FloatingTopBar
 import com.yid.app.ui.component.QuietButton
 import com.yid.app.ui.component.navigationBarBottom
 import com.yid.app.ui.component.plus
+import com.yid.app.ui.component.EmptyZone
+import com.yid.app.ui.component.PageGutter
+import com.yid.app.ui.component.pageCanScroll
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.yid.app.ui.icon.YidIcons
 import org.koin.androidx.compose.koinViewModel
 
@@ -103,7 +107,9 @@ internal fun SavedMediaContent(
     val context = LocalContext.current
 
     // The bar folds away going down and returns going up, the grid full screen, as LinkedOut's SavedMediaScreen.
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // Returns only at the grid's top: https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    val gridState = rememberLazyGridState()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(gridState) })
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's ground is painted under the whole app, see MainActivity.
@@ -120,26 +126,33 @@ internal fun SavedMediaContent(
         }
     ) { padding ->
         if (state.rows.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    if (state.loading) {
-                        "Reading the folder"
-                    } else {
-                        "Nothing saved yet. Turn on automatic saving in Settings, Media."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(32.dp)
+            if (state.loading) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "Reading the folder",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(32.dp)
+                    )
+                }
+            } else {
+                // The state alone, one title and one instruction (requests.md point 38).
+                // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/media/SavedMediaScreen.kt#SavedMediaScreen
+                EmptyZone(
+                    title = "Nothing saved yet",
+                    message = "Turn on saving in Settings, Media.",
+                    modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = LocalReadableInset.current)
                 )
             }
         } else {
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Adaptive(CELL_MIN),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = LocalReadableInset.current + 16.dp,
-                    end = LocalReadableInset.current + 16.dp,
+                    start = LocalReadableInset.current + PageGutter,
+                    end = LocalReadableInset.current + PageGutter,
                     bottom = 24.dp + navigationBarBottom()
                 ).plus(padding),
                 horizontalArrangement = Arrangement.spacedBy(GAP),

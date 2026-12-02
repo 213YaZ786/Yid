@@ -2,6 +2,18 @@ package com.yid.app.feature.feed
 
 import com.yid.app.ui.component.ZoneAlertDialog
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import com.yid.app.ui.component.EmptyZone
+import com.yid.app.ui.component.ScrollUpButton
+import com.yid.app.ui.icon.YidIcons
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.yid.app.ui.component.pageCanScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
@@ -88,6 +100,7 @@ fun FeedScreen(
     handle: String,
     onBack: () -> Unit,
     onOpenPost: (Post) -> Unit,
+    onOpenFeed: (String) -> Unit,
     viewModel: FeedViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -169,7 +182,10 @@ fun FeedScreen(
     // not ported: enterAlwaysScrollBehavior (Material's own function is called with canScroll, not copied)
     // not ported: onPreScroll, onPostScroll, onPostFling (the behaviour's connection: Material's own runs, FeedScrollBehaviorTest drives it)
     // not ported: flingAnimationSpec, snapAnimationSpec, isScrollingContentAtStart (the app keeps Material's defaults)
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { headerGone })
+    // Point 40: the bar leaves on the way down and returns only at the list's top (Material's exitUntilCollapsed, the
+    // canScroll of PageScroll.kt), and fades in where it stood instead of popping in at once.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { headerGone && pageCanScroll(listState) })
 
     Scaffold(
         // The page's ground is painted under the whole app, see MainActivity.
@@ -179,7 +195,7 @@ fun FeedScreen(
         // The header starts at the window's top, its banner under the status bar: the list takes the insets itself.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            if (headerGone) {
+            AnimatedVisibility(visible = headerGone, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
                 FloatingTopBar(
                     scrollBehavior = scrollBehavior,
                     title = { BarTitle(name ?: "@$handle") }
@@ -262,7 +278,16 @@ fun FeedScreen(
                             }
                         }
 
+                        // A profile without posts says so, one title and one instruction (requests.md point 38), under its header.
+                        // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/timeline/TimelineScreen.kt#TimelineScreen
                         if (shown.isEmpty()) {
+                            if (!state.loading && state.error == null) item(key = "empty") {
+                                EmptyZone(
+                                    title = "No posts yet",
+                                    message = "Pull down to refresh.",
+                                    modifier = Modifier.fillParentMaxHeight(0.5f).padding(horizontal = LocalReadableInset.current).animateItem()
+                                )
+                            }
                             return@LazyColumn
                         }
 
@@ -277,6 +302,7 @@ fun FeedScreen(
                             PostCard(
                                 post = post,
                                 onClick = { onOpenPost(post) },
+                                onOpenProfile = onOpenFeed.takeIf { !post.authorHandle.equals(handle, ignoreCase = true) },
                                 onOpenLink = { uriHandler.openUri(it) },
                                 onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
                                 showStats = settings.showCounts,
@@ -299,7 +325,7 @@ fun FeedScreen(
                                 else -> FeedFooter.End
                             }
                             Box(
-                                modifier = Modifier.animateItem().fillMaxWidth().padding(horizontal = LocalReadableInset.current).animateContentSize().padding(24.dp),
+                                modifier = Modifier.animateItem().fillMaxWidth().padding(horizontal = LocalReadableInset.current).animateContentSize().padding(vertical = if (footer == FeedFooter.End) 0.dp else 24.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 AnimatedContent(
@@ -312,14 +338,22 @@ fun FeedScreen(
                                 ) { shown ->
                                     when (shown) {
                                         FeedFooter.Loading -> LoadingMark(size = 28.dp)
-                                        FeedFooter.Retry, FeedFooter.More -> BoldButton(onClick = { viewModel.loadMore(manual = true) }) {
-                                            Text(if (shown == FeedFooter.Retry) "Try again" else "Load older posts")
+                                        FeedFooter.Retry -> Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Text(
+                                                "Older posts did not load",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            BoldButton(onClick = { viewModel.loadMore(manual = true) }) { Text("Try again") }
                                         }
-                                        FeedFooter.End -> Text(
-                                            "No older posts available.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        FeedFooter.More -> BoldButton(onClick = { viewModel.loadMore(manual = true) }) {
+                                            Text("Load older posts")
+                                        }
+                                        // The end of a list says nothing (requests.md point 38).
+                                        FeedFooter.End -> Spacer(Modifier.height(0.dp))
                                     }
                                 }
                             }
@@ -327,6 +361,18 @@ fun FeedScreen(
                     }
                 }
             }
+            // The way back to the top, centred above the dock as Home's (requests.md point 41), once the header is far away.
+            // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/ui/component/ScrollUpButton.kt#ScrollUpButton
+            val scope = rememberCoroutineScope()
+            val farFromTop by remember { derivedStateOf { listState.firstVisibleItemIndex >= 5 } }
+            ScrollUpButton(
+                visible = farFromTop,
+                icon = YidIcons.ArrowUp,
+                onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp + LocalDockPadding.current)
+            )
         }
     }
 }
