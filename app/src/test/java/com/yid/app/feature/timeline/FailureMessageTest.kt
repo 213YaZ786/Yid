@@ -37,7 +37,7 @@ class FailureMessageTest {
     @Test
     fun hostAdvisesWaiting() {
         assertEquals(
-            "Bluesky is holding back guests" to "3 of 40 profiles not updated",
+            "Bluesky is blocking guests" to "3 of 40 profiles not updated",
             message(listOf(rate, rate, rate), 40)
         )
     }
@@ -45,7 +45,7 @@ class FailureMessageTest {
     @Test
     fun serviceRefusalsAreTheHostsToo() {
         assertEquals(
-            "Bluesky is holding back guests" to "2 of 5 profiles not updated",
+            "Bluesky is blocking guests" to "2 of 5 profiles not updated",
             message(listOf(gone, gone), 5)
         )
     }
@@ -60,7 +60,7 @@ class FailureMessageTest {
 
     @Test
     fun majorityWins() {
-        assertEquals("Bluesky is holding back guests", message(listOf(dns, rate, rate), 9).first)
+        assertEquals("Bluesky is blocking guests", message(listOf(dns, rate, rate), 9).first)
     }
 
     @Test
@@ -70,7 +70,7 @@ class FailureMessageTest {
             "Your connection does not reach Bluesky",
             message(listOf(dns, rate, unknown), 9).first
         )
-        assertEquals("Bluesky is holding back guests", message(listOf(unknown, rate), 9).first)
+        assertEquals("Bluesky is blocking guests", message(listOf(unknown, rate), 9).first)
     }
 
     @Test

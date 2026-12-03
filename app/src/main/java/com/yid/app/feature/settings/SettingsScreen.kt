@@ -128,18 +128,18 @@ private fun appearanceTiles(
     ),
     SettingsSwitchTile(
         id = "black", name = "Pure black", title = "Pure black", icon = SettingsIcons.Night,
-        summary = "Deeper blacks in dark mode. Easier on the battery with OLED screens.",
+        summary = "Deeper blacks at night",
         checked = settings.pureBlack, enabled = settings.themeMode != ThemeMode.LIGHT,
         onChange = viewModel::setPureBlack
     ),
     SettingsSwitchTile(
         id = "glass", name = "Glass effects", title = "Glass effects", icon = SettingsIcons.AutoAwesome,
-        summary = "Zones and floating buttons in liquid glass, over a soft light in your wallpaper's colours.",
+        summary = "Liquid glass over your wallpaper's colours",
         checked = settings.glass, onChange = viewModel::setGlass
     ),
     SettingsSwitchTile(
         id = "counts", name = "Counts", title = "Show counts", icon = YidIcons.Heart,
-        summary = "Replies, reposts, quotes and likes under each post.",
+        summary = "Replies, reposts, quotes and likes under each post",
         checked = settings.showCounts, onChange = viewModel::setShowCounts
     ),
     SettingsActionTile(
@@ -150,12 +150,12 @@ private fun appearanceTiles(
     ),
     SettingsSwitchTile(
         id = "compact", name = "Compact posts", title = "Compact posts", icon = SettingsIcons.GridView,
-        summary = "Tighter spacing, smaller avatars and shorter pictures. More posts on screen.",
+        summary = "More posts on screen",
         checked = settings.compactPosts, onChange = viewModel::setCompactPosts
     ),
     SettingsSwitchTile(
         id = "square", name = "Square avatars", title = "Square avatars", icon = YidIcons.Person,
-        summary = "Rounded squares instead of circles.",
+        summary = "Rounded squares instead of circles",
         checked = settings.squareAvatars, onChange = viewModel::setSquareAvatars
     )
 )
@@ -167,7 +167,7 @@ private fun mediaTiles(
 ): List<SettingsTile> = listOf(
     SettingsSwitchTile(
         id = "mediaWifi", name = "Media on Wi-Fi", title = "Media on Wi-Fi only", icon = SettingsIcons.Wifi,
-        summary = "On mobile data, pictures and videos wait for a tap. Avatars still load.",
+        summary = "On mobile data, media waits for a tap",
         checked = settings.mediaOnWifiOnly, onChange = viewModel::setMediaOnWifiOnly
     ),
     SettingsActionTile(
@@ -177,13 +177,12 @@ private fun mediaTiles(
     ),
     SettingsSwitchTile(
         id = "autoplay", name = "Autoplay", title = "Play videos automatically", icon = YidIcons.Play,
-        summary = "Videos and GIFs play silently in the list as you scroll, and start " +
-            "when opened. Never on mobile data while Wi-Fi only is on.",
+        summary = "Silently, as you scroll",
         checked = settings.autoplayVideos, onChange = viewModel::setAutoplayVideos
     ),
     SettingsSwitchTile(
         id = "muted", name = "Start muted", title = "Start videos muted", icon = YidIcons.VolumeOff,
-        summary = "Sound stays off until you tap the speaker.",
+        summary = "Sound off until you tap the speaker",
         checked = settings.startMuted, onChange = viewModel::setStartMuted
     )
 )
@@ -385,7 +384,7 @@ fun SettingsScreen(
             ),
             SettingsSwitchTile(
                 id = "keepPlace", name = "Keep my place", title = "Keep my place", icon = YidIcons.Bookmark,
-                summary = "Home opens where you left it.",
+                summary = "Home opens where you left it",
                 checked = settings.keepPlace, onChange = viewModel::setKeepPlace
             ),
             // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/settings/SettingsScreen.kt#SettingsScreen
@@ -403,12 +402,7 @@ fun SettingsScreen(
             SettingsActionTile(
                 id = "blueskyLinks", name = "Bluesky links", title = "Open Bluesky links in Yiḍ", icon = SettingsIcons.Link,
                 value = if (blueskyLinksOn) "On" else "Off",
-                summary = if (blueskyLinksOn) {
-                    "On. bsky.app links open here."
-                } else {
-                    "Off. Turn on \"Open supported links\" and add the bsky.app " +
-                        "link. Sharing a link to Yiḍ works either way."
-                },
+                summary = if (blueskyLinksOn) "bsky.app links open here" else "Turn on Open supported links",
                 onClick = { openLinkSettings(context) }
             )
         ),
@@ -418,7 +412,7 @@ fun SettingsScreen(
         BACKGROUND to listOfNotNull(
             SettingsSwitchTile(
                 id = "sync", name = "New posts", title = "Check for new posts", icon = YidIcons.Refresh,
-                summary = "Keeps Home up to date and saves new posts, even when the app is closed.",
+                summary = "Even when the app is closed",
                 checked = settings.backgroundSync,
                 onChange = { enabled ->
                     viewModel.setBackgroundSync(enabled)
@@ -430,22 +424,21 @@ fun SettingsScreen(
             SettingsActionTile(
                 id = "frequency", name = "Frequency", title = "Frequency", icon = SettingsIcons.Timer,
                 value = intervalLabel(settings.syncIntervalMinutes),
-                summary = "Checks run " + intervalLabel(settings.syncIntervalMinutes).replaceFirstChar { it.lowercase() } + ".",
+                summary = "Checks run " + intervalLabel(settings.syncIntervalMinutes).replaceFirstChar { it.lowercase() },
                 onClick = { dialog = OpenDialog.FREQUENCY }
             ).takeIf { settings.backgroundSync },
             SettingsSwitchTile(
                 id = "syncWifi", name = "Wi-Fi only", title = "Wi-Fi only", icon = SettingsIcons.Wifi,
-                summary = "Uses no mobile data for background checks.",
+                summary = "No mobile data for background checks",
                 checked = settings.syncOnWifiOnly, enabled = settings.backgroundSync,
                 onChange = viewModel::setWifiOnly
             ),
             SettingsSwitchTile(
                 id = "notify", name = "Notify", title = "Notify about new posts", icon = YidIcons.Bell,
                 summary = when {
-                    !settings.backgroundSync -> "Needs \"Check for new posts\"."
-                    settings.notifyNewPosts && !notificationsAllowed ->
-                        "Blocked in Android settings. Tap to allow."
-                    else -> "A notification for each new post Home would show, grouped, one sound per check."
+                    !settings.backgroundSync -> "Needs Check for new posts"
+                    settings.notifyNewPosts && !notificationsAllowed -> "Blocked in Android settings"
+                    else -> "Grouped, one sound per check"
                 },
                 // Shown off while Android blocks it, so a tap then means
                 // "make it work" and leads to the permission or Android's page.
@@ -457,34 +450,34 @@ fun SettingsScreen(
             SettingsActionTile(
                 id = "keep", name = "Keep posts", title = "Keep posts", icon = SettingsIcons.Timer,
                 value = keepLabel(settings.keepPostsDays),
-                summary = keepLabel(settings.keepPostsDays) + ". Saved media follows the same limit.",
+                summary = keepLabel(settings.keepPostsDays) + ", saved media too",
                 onClick = { dialog = OpenDialog.KEEP }
             ),
             SettingsActionTile(
                 id = "savedPosts", name = "Saved posts", title = "Saved posts", icon = YidIcons.Delete,
-                value = storageSize ?: measuring, summary = storageSize?.let { "$it. Tap to delete." } ?: measuring,
+                value = storageSize ?: measuring, summary = storageSize ?: measuring,
                 onClick = { dialog = OpenDialog.CLEAR }
             ),
             SettingsActionTile(
                 id = "savedMedia", name = "Saved media", title = "Saved media", icon = YidIcons.Download,
-                value = mediaSize ?: measuring, summary = mediaSize?.let { "$it. Tap to browse and delete." } ?: measuring,
+                value = mediaSize ?: measuring, summary = mediaSize ?: measuring,
                 onClick = onOpenSavedMedia
             ),
             SettingsActionTile(
                 id = "cachedImages", name = "Cached images", title = "Cached images", icon = SettingsIcons.Image,
-                value = imageCacheSize ?: measuring, summary = imageCacheSize?.let { "$it. Tap to delete." } ?: measuring,
+                value = imageCacheSize ?: measuring, summary = imageCacheSize ?: measuring,
                 onClick = viewModel::clearImageCache
             )
         ),
         ACCOUNTS_FILE to listOf(
             SettingsActionTile(
                 id = "export", name = "Export", title = "Export accounts", icon = SettingsIcons.Upload,
-                value = "To a file", summary = "Save the accounts you follow, and their folders, to a file.",
+                value = "To a file", summary = "Accounts and folders, to a file",
                 onClick = { exporter.launch("yid-accounts.json") }
             ),
             SettingsActionTile(
                 id = "import", name = "Import", title = "Import accounts", icon = YidIcons.Download,
-                value = "From a file", summary = "From a Yiḍ export, or a text file of handles or bsky.app links.",
+                value = "From a file", summary = "A Yiḍ export, handles or bsky.app links",
                 onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
             )
         ),
@@ -508,7 +501,7 @@ fun SettingsScreen(
                 summary = when {
                     !present -> "Store is not installed"
                     !own -> "Store updates this app"
-                    else -> "Turn off to let Store update Yiḍ."
+                    else -> "Turn off to let Store update Yiḍ"
                 },
                 checked = !present || own, enabled = present,
                 onChange = { on ->
@@ -519,7 +512,7 @@ fun SettingsScreen(
             ),
             SettingsActionTile(
                 id = "version", name = "Yiḍ", title = "Yiḍ ${BuildConfig.VERSION_NAME}", icon = YidIcons.Info,
-                value = BuildConfig.VERSION_NAME, summary = "Read public Bluesky posts with no account, no tracking and no ads."
+                value = BuildConfig.VERSION_NAME, summary = "No account, no tracking, no ads"
             ),
             SettingsActionTile(
                 id = "source", name = "Source code", title = "Source code", icon = SettingsIcons.Code,
@@ -528,14 +521,14 @@ fun SettingsScreen(
             ),
             SettingsActionTile(
                 id = "thanks", name = "Thanks", title = "Thanks", icon = YidIcons.Heart,
-                value = "Bluesky", summary = "Made possible by Bluesky's open protocol and its public API."
+                value = "Bluesky", summary = "Bluesky's open protocol and public API"
             )
         ),
         // For reporting a problem, not for everyday use: its own section, at the very end.
         TROUBLESHOOTING to listOf(
             SettingsActionTile(
                 id = "log", name = "Activity log", title = "Activity log", icon = SettingsIcons.Code,
-                value = "Open", summary = "What Yiḍ did lately, to report a problem.",
+                value = "Open", summary = "What Yiḍ did lately",
                 onClick = onOpenDebugLog
             )
         )
@@ -676,7 +669,7 @@ fun SettingsScreen(
             refuseObscuredTaps = true,
             title = { Text("Clear saved posts?") },
             text = {
-                Text("Posts saved on this phone will be deleted. They load again the next time you open an account.")
+                Text("They load again when you open an account")
             },
             confirmButton = {
                 BoldButton(filled = true, onClick = {

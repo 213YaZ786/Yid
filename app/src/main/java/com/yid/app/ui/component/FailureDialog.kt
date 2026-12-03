@@ -93,7 +93,7 @@ private fun FailureContent(text: String, silentDownloads: Boolean) {
 }
 
 internal const val SILENT_DOWNLOADS_TITLE = "Download progress is hidden"
-internal const val SILENT_DOWNLOADS_TEXT = "Allow notifications to see it."
+internal const val SILENT_DOWNLOADS_TEXT = "Allow notifications to see it"
 
 // Bluesky's PostFeedErrorMessage reads an error, picks a KnownError, then maps each KnownError to
 // its message: https://github.com/bluesky-social/social-app/blob/main/src/view/com/posts/PostFeedErrorMessage.tsx#detectKnownError
@@ -138,7 +138,7 @@ internal fun FeedgenErrorMessage(knownError: KnownError, rawError: String, site:
     val msg = mapOf(
         KnownError.Device to ("You are offline" to ""),
         KnownError.Network to ("Your connection does not reach $site" to rawError),
-        KnownError.Host to ("$site is holding back guests" to rawError),
+        KnownError.Host to ("$site is blocking guests" to rawError),
         KnownError.Upstream to ("Some $items are not public" to rawError),
         KnownError.App to ("Yiḍ could not read some pages" to rawError)
     )[knownError]

@@ -255,7 +255,10 @@ fun TimelineScreen(
                 showFailures = false
                 viewModel.refresh()
             },
-            onDismiss = { showFailures = false }
+            onDismiss = { showFailures = false },
+            // Bluesky follows accounts, so the count names them (Frontr names its subreddits the same way).
+            item = "account",
+            items = "accounts"
         )
     }
 
@@ -410,7 +413,7 @@ fun TimelineScreen(
                 banner()
                 EmptyState(
                     title = "Nothing followed yet",
-                    message = "Find a few accounts and they will all appear here in one stream.",
+                    message = "Their posts come here in one stream",
                     actionLabel = "Open Accounts",
                     onAction = onOpenAccounts,
                     modifier = Modifier.weight(1f)
@@ -439,7 +442,8 @@ fun TimelineScreen(
                     item(key = "nothing") {
                         EmptyState(
                             title = "Nothing could be loaded",
-                            message = "None of your accounts could be loaded.",
+                            // The title says it all: no second line (EmptyZone draws nothing for an empty message).
+                            message = "",
                             actionLabel = "Try again",
                             onAction = { viewModel.refresh() },
                             modifier = Modifier.fillParentMaxHeight(0.8f).animateItem()
@@ -523,11 +527,11 @@ fun TimelineScreen(
                         item(key = "view-empty") {
                             val name = state.folder
                             val none = when {
-                                name == LIKED -> Triple("No liked posts", "Hold a post, then tap Like.", false)
-                                name == ARCHIVED -> Triple("No archived posts", "Hold a post, then tap Archive.", false)
-                                name == null -> Triple("No posts yet", "Pull down to refresh.", false)
-                                followed.none { it.folder == name } -> Triple("Nothing in $name", "File accounts here in Folders.", true)
-                                else -> Triple("No posts in $name", "Pull down to refresh.", false)
+                                name == LIKED -> Triple("No liked posts", "Hold a post, then Like", false)
+                                name == ARCHIVED -> Triple("No archived posts", "Hold a post, then Archive", false)
+                                name == null -> Triple("No posts yet", "Pull down to refresh", false)
+                                followed.none { it.folder == name } -> Triple("Nothing in $name", "File accounts here in Folders", true)
+                                else -> Triple("No posts in $name", "Pull down to refresh", false)
                             }
                             EmptyState(
                                 title = none.first,
@@ -706,7 +710,7 @@ internal fun HideReadGroup(checked: Boolean, onCheckedChange: (Boolean) -> Unit)
 internal fun AllReadState(onShowRead: () -> Unit, modifier: Modifier = Modifier) {
     EmptyState(
         title = "All read",
-        message = "Pull down to look for new posts.",
+        message = "Pull down for new posts",
         actionLabel = "Show read",
         onAction = onShowRead,
         modifier = modifier

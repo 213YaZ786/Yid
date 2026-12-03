@@ -1,23 +1,26 @@
 package com.yid.app.feature.post
 
-import com.yid.app.ui.component.ZoneSurface
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import com.yid.app.ui.component.RejectOnFailure
 import com.yid.app.ui.component.LoadingMark
-import com.yid.app.ui.component.plus
 import com.yid.app.ui.component.BoldButton
+import com.yid.app.ui.component.BoldIconButton
+import com.yid.app.ui.component.FloatingFrame
+import com.yid.app.ui.component.PageGutter
+import com.yid.app.ui.component.StatsRow
+import com.yid.app.ui.component.plus
 import com.yid.app.navigation.LocalReadableInset
-import com.yid.app.ui.component.FloatingTopBar
 import com.yid.app.ui.component.PostCard
 import com.yid.app.core.common.present
 import com.yid.app.core.common.AppError
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import com.yid.app.ui.component.pageCanScroll
-import androidx.compose.foundation.layout.size
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -31,21 +34,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.foundation.layout.WindowInsets
-import com.yid.app.feature.BarAction
-import com.yid.app.ui.component.BarTitle
 import com.yid.app.ui.component.navigationBarBottom
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,6 +65,7 @@ import com.yid.app.core.link.LinkRouter
 import com.yid.app.core.model.Post
 import com.yid.app.core.model.PostStats
 import com.yid.app.feature.media.MediaViewer
+import com.yid.app.feature.settings.SettingsIcons
 import com.yid.app.ui.component.Avatar
 import com.yid.app.ui.component.ContextLine
 import com.yid.app.ui.component.LinkCardBlock
@@ -93,114 +87,102 @@ import java.time.format.FormatStyle
  * profile in the app, links open the real URL, and sharing uses the bsky.app
  * address so the recipient needs nothing special to open it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PostDetailScreen(
     id: String,
     from: String?,
-    onBack: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onBack: () -> Unit,
     onOpenProfile: (String) -> Unit,
     onOpenPost: (Post) -> Unit,
     viewModel: PostDetailViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
     RejectOnFailure((state.thread as? ThreadState.Failed)?.error)
-    val context = LocalContext.current
 
     LaunchedEffect(id) { viewModel.load(id, from) }
 
     val post = state.post
 
-    Scaffold(
-        // The page's ground is painted under the whole app, see MainActivity.
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        // The page below owns the status and navigation bars once, in its own padding: the folding bar of
-        // ConversationView sits in its own Scaffold, which takes none either.
-        contentWindowInsets = WindowInsets(0, 0, 0, 0)
-    ) { padding ->
-        // Ported from LinkedOut's PostDetailScreen: the post's own page folds its bar, the waiting and missing page keeps a bar that
-        // stays put, a way back while the post loads and when it is gone.
-        // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/post/PostDetailScreen.kt#PostDetailScreen
-        // not ported: Crossfade of the states and of the missing page (point 18, the animations)
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            if (post != null) {
-                ConversationView(
-                    onBack = onBack,
-                    onShare = { share(context, viewModel.shareLink(post)) },
-                    post = post,
-                    thread = state.thread,
-                    onOpenProfile = onOpenProfile,
-                    onOpenPost = onOpenPost,
-                    onRetry = viewModel::retryThread,
-                    shareLink = viewModel.shareLink(post)
+    // No top bar and no arrow (point 49, Frontr's point 54): the system back returns, Share, Open on Bluesky and Copy
+    // link are among the post's own buttons. The page's ground is painted under the whole app, see MainActivity; the
+    // list scrolls full screen, its top edge fading under the status bar as FloatingFrame's softEdge does for Settings
+    // and Search; the waiting and missing states centred on the page (Frontr's PostDetailScreen.kt:137-176).
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostDetailScreen
+    // (its Scaffold and FloatingTopBar left out; onBack stays in the route's signature).
+    val listState = rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
+        when {
+            post != null -> PostPage(
+                listState = listState,
+                post = post,
+                thread = state.thread,
+                onOpenProfile = onOpenProfile,
+                onOpenPost = onOpenPost,
+                onRetry = viewModel::retryThread,
+                shareLink = viewModel.shareLink(post)
+            )
+            state.missing -> {
+                val error = (state.thread as? ThreadState.Failed)?.error
+                Text(
+                    // The headline, then its one line under it when it has one.
+                    (error as? AppError.PostUnavailable)
+                        ?.present()?.let { listOf(it.headline, it.explanation).filter(String::isNotBlank).joinToString("\n") }
+                        ?: "This post can't be shown\nNot saved on this phone",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = PageGutter + LocalReadableInset.current)
                 )
-            } else {
-                Column(
-                    Modifier.fillMaxSize().padding(
-                        start = LocalReadableInset.current,
-                        end = LocalReadableInset.current,
-                        bottom = navigationBarBottom()
-                    )
-                ) {
-                    PostBar(onBack = onBack, onShare = null)
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        if (state.missing) {
-                            val error = (state.thread as? ThreadState.Failed)?.error
-                            Text(
-                                // The server's own reason when it gave one, a deletion or
-                                // a suspension, rather than a guess.
-                                (error as? AppError.PostUnavailable)
-                                    ?.present()?.let { "${it.headline}. ${it.explanation}" }
-                                    ?: "This post can't be shown. It may have been deleted, and it is not saved on this phone.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.align(Alignment.Center).padding(32.dp)
-                            )
-                        } else {
-                            LoadingMark(Modifier.align(Alignment.Center), size = 96.dp)
-                        }
-                    }
-                }
             }
+            else -> LoadingMark(Modifier.align(Alignment.Center), size = 96.dp)
         }
     }
 }
 
 /**
- * The page's top: the floating bar with "Post", a Back and Share once the post is known.
- * Ported from LinkedOut's PostBar
- * https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/post/PostDetailScreen.kt#PostBar
- * not ported: the AnimatedVisibility of Share and its kept last click (point 18, the animations: Share shows when the post is known)
- * not ported: PostDetailScreen (above, its own port)
- * not ported: ReplyCard (Yiḍ's own, kept as it is, inside ConversationView)
+ * The page itself, the screen's pieces over data handed in (the screenshot test draws it with fixed data): the frame
+ * with its soft top edge under the status bar, then the conversation. The frame is the one SearchScreen uses; the body
+ * is PostDetailScreen's former Scaffold content, as Frontr's PostPage (its :179-218), ported from
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostDetailScreen
+ * not ported: loadingMore, failedMore and onLoadMore (Bluesky's thread arrives whole, it has no more-comments partial).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PostBar(onBack: () -> Unit, onShare: (() -> Unit)?, scrollBehavior: TopAppBarScrollBehavior? = null) {
-    FloatingTopBar(
-        scrollBehavior = scrollBehavior,
-        title = { BarTitle("Post") },
-        navigationIcon = { BarAction(YidIcons.ArrowBack, "Back", onBack) },
-        actions = {
-            if (onShare != null) BarAction(YidIcons.Share, "Share", onShare)
-        }
-    )
+internal fun PostPage(
+    listState: LazyListState,
+    post: Post,
+    thread: ThreadState,
+    onOpenProfile: (String) -> Unit,
+    onOpenPost: (Post) -> Unit,
+    onRetry: () -> Unit,
+    shareLink: String
+) {
+    FloatingFrame(
+        bottom = navigationBarBottom(),
+        scroll = listState,
+        softEdge = true,
+        top = {}
+    ) { padding ->
+        ConversationView(
+            listState = listState,
+            contentPadding = padding,
+            post = post,
+            thread = thread,
+            onOpenProfile = onOpenProfile,
+            onOpenPost = onOpenPost,
+            onRetry = onRetry,
+            shareLink = shareLink
+        )
+    }
 }
 
 /**
  * The post in the middle of its conversation: what it answers above, then
  * the post itself in full, the author's own thread, and the replies.
- * Ported from LinkedOut's ConversationView
- * https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/post/PostDetailScreen.kt#ConversationView
- * not ported: the animateItem of its rows (point 18, the animations)
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationView(
-    onBack: () -> Unit,
-    onShare: () -> Unit,
+    listState: LazyListState,
+    contentPadding: PaddingValues,
     post: Post,
     thread: ThreadState,
     onOpenProfile: (String) -> Unit,
@@ -240,20 +222,7 @@ private fun ConversationView(
         )
     }
 
-    // The bar folds away going down and returns going up, the list full screen
-    // (https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/post/PostDetailScreen.kt#ConversationView).
-    // The status and navigation bars are the list's own, the Scaffold takes none (the bar clears the status bar itself).
-    // Point 40: it returns only at the list's top, so it never covers the replies.
-    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
-    val listState = rememberLazyListState()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { PostBar(onBack = onBack, onShare = onShare, scrollBehavior = scrollBehavior) }
-    ) { padding ->
+    // The list under FloatingFrame's padding, the post 16 dp under the status bar (Frontr's ConversationView :271-281).
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -262,9 +231,12 @@ private fun ConversationView(
         contentPadding = PaddingValues(
             start = LocalReadableInset.current,
             end = LocalReadableInset.current,
-            bottom = navigationBarBottom()
-        ).plus(padding)
+            top = PageGutter
+        ).plus(contentPadding)
     ) {
+        // The cards carry their own margin; the post, the headings and the states sit on the page's gutter, so one
+        // line runs down the screen (Frontr's :282-300).
+        val gutter = Modifier.padding(horizontal = PageGutter)
         val ancestors = conversation?.ancestors.orEmpty()
         if (ancestors.isNotEmpty()) {
             item(key = "earlier") { SectionLabel("Earlier in the conversation") }
@@ -273,6 +245,7 @@ private fun ConversationView(
 
         item(key = "main") {
             PostBody(
+                modifier = gutter,
                 post = post,
                 showCounts = settings.showCounts,
                 onOpenProfile = onOpenProfile,
@@ -287,12 +260,12 @@ private fun ConversationView(
             items(continuation, key = { "t" + it.id }) { ReplyCard(it) }
         }
 
-        item(key = "replieslabel") { SectionLabel("Replies") }
-
+        // What the replies area says, it says centred in the space left, as Frontr's :308-358 (fillParentMaxHeight);
+        // the heading "N replies" once, over the replies themselves.
         when (thread) {
             ThreadState.Loading -> item(key = "loading") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    modifier = gutter.fillParentMaxHeight(0.5f).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -304,23 +277,28 @@ private fun ConversationView(
             is ThreadState.Failed -> item(key = "failed") {
                 val presentation = thread.error.present()
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    modifier = gutter.fillParentMaxHeight(0.5f).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
                 ) {
                     // A saved post that is gone from Bluesky: say so plainly.
                     // There are no replies to fetch and retrying changes nothing.
                     val gone = thread.error as? AppError.PostUnavailable
                     Text(
                         if (gone != null) "No longer available on Bluesky" else "Replies couldn't be loaded",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        if (gone != null) presentation.explanation else presentation.headline,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.titleSmall,
                         textAlign = TextAlign.Center
                     )
+                    // The cause in one line, only when it adds something to the title above.
+                    val line = if (gone != null) presentation.explanation else presentation.headline
+                    if (line.isNotBlank()) {
+                        Text(
+                            line,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     if (gone == null) {
                         BoldButton(onClick = onRetry) { Text("Try again") }
                     }
@@ -331,15 +309,21 @@ private fun ConversationView(
                 val chains = thread.conversation.replies
                 if (chains.isEmpty()) {
                     item(key = "noreplies") {
-                        Text(
-                            "No replies yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(24.dp)
-                        )
+                        Box(gutter.fillParentMaxHeight(0.5f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text(
+                                "No replies yet",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 } else {
+                    // The count of the replies read, once, in place of the old "Replies" label (plural resource).
+                    val count = chains.sumOf { it.size }
+                    item(key = "replieslabel") {
+                        SectionLabel(compactCount(count) + " " + pluralStringResource(R.plurals.post_replies, count))
+                    }
                     chains.forEachIndexed { chainIndex, chain ->
                         chain.forEachIndexed { index, reply ->
                             item(key = "r$chainIndex-${reply.id}") {
@@ -350,7 +334,7 @@ private fun ConversationView(
                         }
                     }
                     item(key = "more") {
-                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        Box(gutter.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                             BoldButton(onClick = { LinkRouter.openOutside(context, post.permalink) }) {
                                 Text("See all replies on Bluesky")
                             }
@@ -360,7 +344,6 @@ private fun ConversationView(
             }
         }
     }
-    }
 }
 
 @Composable
@@ -369,13 +352,14 @@ private fun SectionLabel(text: String) {
         text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
+        modifier = Modifier.padding(start = PageGutter, end = PageGutter, top = 16.dp, bottom = 4.dp)
     )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PostBody(
+    modifier: Modifier = Modifier,
     post: Post,
     showCounts: Boolean,
     onOpenProfile: (String) -> Unit,
@@ -386,25 +370,18 @@ private fun PostBody(
     val uriHandler = LocalUriHandler.current
     val downloader: MediaDownloader = koinInject()
 
-    // The same zone a post gets in a list, so the opened post reads as the
-    // same object, only larger.
-    ZoneSurface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(24.dp)
-    ) {
+    // The post straight on the page (Frontr's :567-571): it is no tap target as a whole, so no zone around it.
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         post.contextLine()?.let { ContextLine(it, icon = if (post.isPinned) YidIcons.Pin else null) }
 
         Surface(
             onClick = { onOpenProfile(post.authorHandle) },
-            shape = RoundedCornerShape(16.dp),
-            // See through: this is a tap target on the zone, not a second
-            // card inside the first one.
+            shape = ShapeDefaults.Large,
+            // See through: this is a tap target on the page, not a box
+            // drawn around the author.
             color = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface
         ) {
@@ -425,7 +402,9 @@ private fun PostBody(
                     Text(
                         "@${post.authorHandle}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -473,30 +452,44 @@ private fun PostBody(
             )
         }
 
-        post.stats?.takeIf { showCounts }?.let { stats ->
-            StatsLine(stats)
-        }
-
+        // One row (Frontr's :684-715): the feed card's StatsRow, called as it is, the counts on the start side, three
+        // round actions on the end side; when the line is full the actions drop under the counts, still at the end
+        // (the weighted item takes the rest of its line). The replies follow 16 dp under it.
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostBody
         val url = post.permalink
         FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
-            // Straight to the Bluesky app or a browser. Through the app's own link handler
-            // this would land back on this screen.
-            BoldButton(onClick = { LinkRouter.openOutside(context, url) }, filled = true) { Text("Open on Bluesky") }
-            // Share and copy hand out the post's bsky.app address.
-            BoldButton(onClick = { share(context, shareLink) }) { Text("Share") }
-            BoldButton(onClick = { copy(context, shareLink) }) { Text("Copy link") }
+            post.stats?.takeIf { showCounts }?.let { StatsRow(it) }
+            Row(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Share and copy hand out the post's bsky.app address.
+                BoldIconButton(onClick = { share(context, shareLink) }) {
+                    Icon(YidIcons.Share, contentDescription = "Share")
+                }
+                // Straight to the Bluesky app or a browser. Through the app's own link handler
+                // this would land back on this screen.
+                BoldIconButton(onClick = { LinkRouter.openOutside(context, url) }) {
+                    Icon(Globe, contentDescription = "Open on Bluesky")
+                }
+                BoldIconButton(onClick = { copy(context, shareLink) }) {
+                    Icon(SettingsIcons.Link, contentDescription = "Copy link")
+                }
+            }
         }
-    }
     }
 }
 
 /**
  * Every count the source gave, one item per count in a wrapping row, the number bold and its word beside it from the
  * count's plural (ThreadItemAnchor's row of counts, Metrics' plural()). Counts it did not give are not guessed.
+ * The page no longer calls it (point 49: the card's StatsRow in the actions' row); CountsDraftScreenshotTest still draws it.
  * https://github.com/bluesky-social/social-app/blob/main/src/screens/PostThread/components/ThreadItemAnchor.tsx#ThreadItemAnchor
  * https://github.com/bluesky-social/social-app/blob/main/src/screens/Profile/Header/Metrics.tsx#ProfileHeaderMetrics
  * The FlowRow call, its spacedBy arrangements: https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation-layout/samples/src/main/java/androidx/compose/foundation/layout/samples/FlowRowSample.kt#SimpleFlowRow
@@ -538,6 +531,40 @@ private fun Plural(value: Int, plurals: Int) {
         maxLines = 1
     )
 }
+
+/**
+ * Material public, for Open on Bluesky (YidIcons has no globe), from Frontr's icon set, with its build.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/icon/FrontrIcons.kt#Globe
+ * not ported: FrontrIcons' other icons (YidIcons has its own), build's autoMirror (only ArrowBack mirrors).
+ */
+private val Globe: ImageVector by lazy {
+    build(
+        "Globe",
+        "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM11,19.93" +
+            "c-3.95,-0.49 -7,-3.85 -7,-7.93 0,-0.62 0.08,-1.21 0.21,-1.79L9,15v1c0,1.1 0.9,2 2,2v1.93z" +
+            "M17.9,17.39c-0.26,-0.81 -1,-1.39 -1.9,-1.39h-1v-3c0,-0.55 -0.45,-1 -1,-1L8,12v-2h2" +
+            "c0.55,0 1,-0.45 1,-1L11,7h2c1.1,0 2,-0.9 2,-2v-0.41c2.93,1.19 5,4.06 5,7.41 0,2.08 -0.8,3.97 -2.1,5.39z"
+    )
+}
+
+/**
+ * FrontrIcons' build: a 24 dp icon from one path in a 24 viewport. The path's fill is only a mask: Icon tints it from
+ * the theme.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/icon/FrontrIcons.kt#build
+ */
+private fun build(name: String, pathData: String): ImageVector =
+    ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        addPath(
+            pathData = PathParser().parsePathString(pathData).toNodes(),
+            fill = SolidColor(Color.Black)
+        )
+    }.build()
 
 private fun fullDate(millis: Long): String? {
     if (millis <= 0L) return null

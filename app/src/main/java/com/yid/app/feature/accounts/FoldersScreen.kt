@@ -134,11 +134,11 @@ fun FoldersScreen(
             title = { Text("Delete $name?") },
             text = {
                 Text(
+                    // One line: what happens to what is filed here (no account is unfollowed, the move says it).
                     if (count == 0) {
-                        "Nothing is filed here."
+                        "Nothing is filed here"
                     } else {
-                        "Its ${if (count == 1) "account goes" else "$count accounts go"} back " +
-                            "to ${FollowedAccount.MAIN}. Nothing is unfollowed."
+                        "Its ${if (count == 1) "account goes" else "$count accounts go"} back to ${FollowedAccount.MAIN}"
                     }
                 )
             },
@@ -268,7 +268,7 @@ private fun FolderZone(
                 Column(Modifier.padding(bottom = 8.dp)) {
                     if (rows.isEmpty()) {
                         Text(
-                            "Follow an account first, then file it here.",
+                            "No account followed yet",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,

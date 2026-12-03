@@ -192,12 +192,9 @@ private fun rememberSetup(): Setup {
         SetupTile(
             id = "media", name = "Save media", title = "Save media", icon = YidIcons.Download,
             state = if (mediaBlocked) "Saved, no progress bar" else autoDownloadLabel(current.autoDownloadMedia),
-            summary = if (mediaBlocked) {
-                "Android blocks this app's notifications, so a saving shows no progress bar. Tap to open its notification page."
-            } else {
-                "Posts saved on the phone open again offline. It is the one setting that spends your data, " +
-                    "off until you choose otherwise."
-            },
+            // One short fact, as LinkedOut's and Frontr's guide (the state already says when Android blocks the progress bar).
+            // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/welcome/WelcomeScreen.kt#rememberSetupTiles
+            summary = "Pictures and videos open offline",
             done = true, required = false,
             error = mediaBlocked,
             onClick = { if (mediaBlocked) openNotificationSettings(context) else dialog.value = OpenDialog.MEDIA }
@@ -212,12 +209,8 @@ private fun rememberSetup(): Setup {
                 notifyLate -> "Checks may be late"
                 else -> "On"
             },
-            summary = when {
-                notifyBlocked -> "Android blocks this app's notifications. Tap to open its notification page."
-                notifyLate -> "Android may hold the checks back while the app is closed. Tap to allow it."
-                else -> "A notification when followed accounts post. Checks run with the app closed, so Android's " +
-                    "notification permission and battery exemption are asked when it is turned on."
-            },
+            // The state names a block or a late check; the line is one fact, the same in every case.
+            summary = "Checks in the background, uses battery",
             done = !notifyOn || (canNotify && exempt), required = false,
             error = notifyBlocked || (notifyOn && !canNotify) || notifyLate,
             onClick = {
@@ -233,7 +226,7 @@ private fun rememberSetup(): Setup {
         SetupTile(
             id = "refresh", name = "Refresh at launch", title = "Refresh at launch", icon = SettingsIcons.Timer,
             state = current.launchRefresh.tile,
-            summary = "When the app opens, an account is read again once its last read is older than this. Tap to choose.",
+            summary = "Accounts older than this are read again",
             done = true, required = false,
             onClick = { dialog.value = OpenDialog.LAUNCH_REFRESH }
         )

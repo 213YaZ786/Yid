@@ -3,6 +3,8 @@ package com.yid.app.core.common
 /**
  * Turns an AppError into something a human reads, plus the action that
  * actually helps. Kept out of the UI so it can be unit tested and localised.
+ * The explanation is one short fact, or empty when the headline says it all (then nothing is drawn for it).
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/core/common/ErrorMessages.kt#ErrorPresentation
  */
 data class ErrorPresentation(
     val headline: String,
@@ -10,69 +12,94 @@ data class ErrorPresentation(
     val action: ErrorAction
 )
 
+/**
+ * Try again, the activity log, or nothing to do but wait. OPEN_LOG is drawn as Try again on a page (ErrorPanel): the
+ * log is for reporting a problem and stays in Settings.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/core/common/ErrorMessages.kt#ErrorAction
+ */
 enum class ErrorAction { RETRY, OPEN_LOG, NONE }
 
+/**
+ * No status code, host, number of seconds, exception text or pointer to the activity log in what a reader sees (the
+ * user, 2026-12-02, "ban, remove, everywhere"): the headline alone, or a line only when it is something the reader can
+ * do. Bluesky's own reasons and the host stay in the activity log.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/core/common/ErrorMessages.kt#present
+ * not ported: PageNotFound and PageUnavailable (Yiḍ's mapper keeps AccountNotFound for a call with no handle, and a
+ * Bluesky handle holds dots, so LinkedOut's `named` test cannot tell it from a host: the account is never named here).
+ */
 fun AppError.present(): ErrorPresentation = when (this) {
     AppError.Offline -> ErrorPresentation(
-        headline = "No internet connection",
-        explanation = "Saved posts are still readable. New ones load as soon as you are back online.",
+        headline = "You are offline",
+        explanation = "",
         action = ErrorAction.RETRY
     )
+
     is AppError.DnsFailure -> ErrorPresentation(
         headline = "Can't reach Bluesky",
-        explanation = "$host can't be found from this network right now. Saved posts are still readable.",
+        explanation = "",
         action = ErrorAction.RETRY
     )
+
     is AppError.TlsFailure -> ErrorPresentation(
         headline = "The connection is not secure",
-        explanation = "The connection to $host could not be verified, so Yiḍ stopped rather than take a risk. " +
-            "A public Wi-Fi that intercepts traffic does this.",
+        explanation = "",
         action = ErrorAction.OPEN_LOG
     )
+
     is AppError.Timeout -> ErrorPresentation(
         headline = "Bluesky is slow to answer",
-        explanation = "No answer from $host in ${millis / 1000} seconds. Try again in a moment.",
+        explanation = "",
         action = ErrorAction.RETRY
     )
+
     is AppError.ClientRefused -> ErrorPresentation(
         headline = "Bluesky refused the request",
-        explanation = "$host answered $status. The activity log shows what was asked.",
+        explanation = "",
         action = ErrorAction.OPEN_LOG
     )
+
+    // No automatic retry exists, so this must not promise one: the throttle
+    // sends nothing until the cooldown is over.
     is AppError.RateLimited -> ErrorPresentation(
         headline = "Asked to slow down",
-        explanation = retryAfterSeconds?.let { "Bluesky asked Yiḍ to wait $it seconds. It tries again on its own." }
-            ?: "Bluesky asked Yiḍ to slow down. It tries again on its own.",
+        explanation = "Try again in a few minutes",
         action = ErrorAction.NONE
     )
+
     is AppError.ServerError -> ErrorPresentation(
         headline = "Bluesky is having trouble",
-        explanation = "The service failed, not your phone or your connection. Try again later.",
+        explanation = "",
         action = ErrorAction.RETRY
     )
+
+    // A handle that moved is the usual cause, and Accounts' search finds the new one.
     is AppError.AccountNotFound -> ErrorPresentation(
-        headline = "@$handle doesn't exist",
-        explanation = "No Bluesky account has this handle. It may have changed: search for the name in Accounts.",
+        headline = "This account is not there",
+        explanation = "Its handle may have changed",
         action = ErrorAction.NONE
     )
+
     is AppError.AccountUnavailable -> ErrorPresentation(
-        headline = "Can't show @$handle",
-        explanation = reason ?: "This account can't be shown to logged out readers.",
+        headline = "This account can't be shown",
+        explanation = "",
         action = ErrorAction.NONE
     )
+
     is AppError.PostUnavailable -> ErrorPresentation(
         headline = "This post can't be shown",
-        explanation = reason ?: "It was deleted, or its author hides it from logged out readers.",
+        explanation = "",
         action = ErrorAction.NONE
     )
+
     is AppError.StorageFailure -> ErrorPresentation(
         headline = "Saved posts couldn't be used",
-        explanation = "Yiḍ could not read or write its saved posts. Check that the phone has free space.",
-        action = ErrorAction.NONE
+        explanation = "Check the phone's free space",
+        action = ErrorAction.RETRY
     )
+
     is AppError.Unknown -> ErrorPresentation(
         headline = "Something unexpected happened",
-        explanation = "The activity log in Settings has the details.",
+        explanation = "",
         action = ErrorAction.OPEN_LOG
     )
 }

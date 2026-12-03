@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,17 +20,13 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -39,18 +34,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.yid.app.R
-import com.yid.app.feature.BarAction
 import com.yid.app.navigation.LocalReadableInset
-import com.yid.app.ui.component.BarTitle
 import com.yid.app.ui.component.BoldButton
 import com.yid.app.ui.component.BoldIconButton
-import com.yid.app.ui.component.FloatingTopBar
+import com.yid.app.ui.component.FloatingFrame
+import com.yid.app.ui.component.FloatingTop
 import com.yid.app.ui.component.QuietButton
 import com.yid.app.ui.component.navigationBarBottom
-import com.yid.app.ui.component.plus
 import com.yid.app.ui.component.EmptyZone
 import com.yid.app.ui.component.PageGutter
-import com.yid.app.ui.component.pageCanScroll
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.yid.app.ui.icon.YidIcons
 import org.koin.androidx.compose.koinViewModel
@@ -94,36 +86,27 @@ fun SavedMediaScreen(
 /**
  * The body of SavedMediaScreen with its state in and its actions out, so a test draws it with fixed data.
  * https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/storage/SavedMediaScreen.kt#SavedMediaScreen
+ * "Saved media" bare and pinned in FloatingFrame's top, as Search's title; the grid scrolls under it and fades out
+ * (point 49, Frontr's SavedMediaScreen.kt:68-79). No bar, no back arrow: the system back leaves the page, so [onBack]
+ * stays only for YidApp's route. The bar had no action here (Delete all was never ported), so no first row is added.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/media/SavedMediaScreen.kt#SavedMediaScreen
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SavedMediaContent(
     state: SavedMediaUiState,
-    onBack: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onBack: () -> Unit,
     onOpenPost: (String) -> Unit,
     onDeleteAccount: (String) -> Unit,
     onDeletePost: (String) -> Unit
 ) {
     val context = LocalContext.current
 
-    // The bar folds away going down and returns going up, the grid full screen, as LinkedOut's SavedMediaScreen.
-    // Returns only at the grid's top: https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
     val gridState = rememberLazyGridState()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(gridState) })
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        // The page's ground is painted under the whole app, see MainActivity.
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        // The status and navigation bars are the grid's own, in its content padding.
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            FloatingTopBar(
-                scrollBehavior = scrollBehavior,
-                title = { BarTitle("Saved media") },
-                navigationIcon = { BarAction(YidIcons.ArrowBack, "Back", onBack) }
-            )
-        }
+    FloatingFrame(
+        bottom = navigationBarBottom(),
+        scroll = gridState,
+        softEdge = true,
+        top = { FloatingTop("Saved media") }
     ) { padding ->
         if (state.rows.isEmpty()) {
             if (state.loading) {
@@ -137,11 +120,10 @@ internal fun SavedMediaContent(
                     )
                 }
             } else {
-                // The state alone, one title and one instruction (requests.md point 38).
-                // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/media/SavedMediaScreen.kt#SavedMediaScreen
+                // The state alone, one title and one fact (requests.md point 38).
                 EmptyZone(
                     title = "Nothing saved yet",
-                    message = "Turn on saving in Settings, Media.",
+                    message = "Turn on saving in Settings, Media",
                     modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = LocalReadableInset.current)
                 )
             }
@@ -153,8 +135,9 @@ internal fun SavedMediaContent(
                 contentPadding = PaddingValues(
                     start = LocalReadableInset.current + PageGutter,
                     end = LocalReadableInset.current + PageGutter,
-                    bottom = 24.dp + navigationBarBottom()
-                ).plus(padding),
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding() + 24.dp
+                ),
                 horizontalArrangement = Arrangement.spacedBy(GAP),
                 verticalArrangement = Arrangement.spacedBy(GAP)
             ) {

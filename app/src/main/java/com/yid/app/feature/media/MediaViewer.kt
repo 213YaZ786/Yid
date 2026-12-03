@@ -164,7 +164,7 @@ private fun VideoPage(item: MediaItem, url: String, active: Boolean) {
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("This video could not be played here.", color = Color.White)
+            Text("This video can't play here", color = Color.White)
             BoldButton(onClick = { uriHandler.openUri(item.downloadUrl) }, filled = true) {
                 Text("Open in browser")
             }
@@ -201,7 +201,7 @@ private fun VideoPage(item: MediaItem, url: String, active: Boolean) {
                     )
                 }
                 Text(
-                    "Mobile data, Wi-Fi only is on",
+                    "On mobile data",
                     color = Color.White,
                     style = MaterialTheme.typography.labelMedium
                 )

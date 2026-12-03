@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.yid.app.feature.post.facetText
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +70,8 @@ fun PostCard(
     unread: Boolean = false,
     /** Opens the author's profile (its handle) when the name row or the avatar is tapped; null leaves them opening the post. */
     onOpenProfile: ((String) -> Unit)? = null,
+    /** The words typed in Search, marked in the text; empty marks nothing. */
+    marks: String = "",
     modifier: Modifier = Modifier
 ) {
     val compact = LocalDisplayPrefs.current.compact
@@ -129,8 +132,15 @@ fun PostCard(
                 // The facets drawn in the primary (a link, a mention, a tag, each tappable); a post read before
                 // facets were kept stays plain text.
                 val linkColor = MaterialTheme.colorScheme.primary
-                val body = remember(post.id, post.text, post.facets, linkColor) {
-                    if (post.facets.isEmpty()) AnnotatedString(post.text) else facetText(post.text, post.facets, linkColor)
+                // The words typed in Search marked over the facets, as LinkedOut's and Frontr's PostCard draw their
+                // body (MarkedText.kt): primaryContainer behind, onPrimaryContainer text.
+                val mark = SpanStyle(
+                    background = MaterialTheme.colorScheme.primaryContainer,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                val body = remember(post.id, post.text, post.facets, linkColor, marks, mark) {
+                    val plain = if (post.facets.isEmpty()) AnnotatedString(post.text) else facetText(post.text, post.facets, linkColor)
+                    annotatedStringWithStyle(plain, marks, mark)
                 }
                 Text(body, style = MaterialTheme.typography.bodyLarge)
             }
@@ -300,15 +310,16 @@ private fun HeldMedia(type: MediaType, modifier: Modifier) {
         )
         Text(
             when (type) {
-                MediaType.PHOTO -> "Photo, tap to load"
-                MediaType.GIF -> "GIF, tap to load"
-                MediaType.VIDEO -> "Video, tap to load"
+                MediaType.PHOTO -> "Photo"
+                MediaType.GIF -> "GIF"
+                MediaType.VIDEO -> "Video"
             },
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        // What holds it back, one fact; the tap's own label tells TalkBack what a tap does (MediaBlock).
         Text(
-            "Mobile data, Wi-Fi only is on",
+            "On mobile data",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -337,7 +348,8 @@ internal fun MediaBlock(post: Post, onDownload: (MediaItem) -> Unit, onOpen: (In
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable { if (waiting) revealed = true else onOpen(index) }
+                    // The placeholder says what waits ("Photo"), TalkBack says what the tap does (LinkedOut's MediaBlock).
+                    .clickable(onClickLabel = if (waiting) "Load" else "Open") { if (waiting) revealed = true else onOpen(index) }
             ) {
                 if (waiting) {
                     HeldMedia(item.type, Modifier.fillMaxWidth().aspectRatio(ratio))
@@ -464,7 +476,7 @@ internal fun LinkCardBlock(card: LinkCard, onClick: () -> Unit) {
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 ) {
                     if (waiting) {
-                        HeldCardImage(Modifier.matchParentSize().clickable { revealed = true })
+                        HeldCardImage(Modifier.matchParentSize().clickable(onClickLabel = "Load") { revealed = true })
                     } else {
                         AsyncImage(
                             model = image,
@@ -519,12 +531,12 @@ private fun HeldCardImage(modifier: Modifier) {
     ) {
         Icon(
             YidIcons.Download,
-            contentDescription = "Load the preview image",
+            contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
         Text(
-            "Preview, tap to load",
+            "Preview",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

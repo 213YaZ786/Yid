@@ -99,7 +99,7 @@ import kotlin.math.sqrt
  * detectKnownError by name); the titles are failureMessage's own, called here, not retyped:
  *   DEVICE   "You are offline"
  *   NETWORK  "Your connection does not reach Bluesky"
- *   SERVICE  "Bluesky is holding back guests"
+ *   SERVICE  "Bluesky is blocking guests"
  *   APP      "Yiḍ could not read some pages"
  * Pictures: alert_centre_host (SERVICE) and alert_centre_offline (DEVICE), the kit's FailureDialog; alert_now is today's
  * private FailureDialog of TimelineScreen.kt (the title counts the accounts, each @handle with its explanation, five at

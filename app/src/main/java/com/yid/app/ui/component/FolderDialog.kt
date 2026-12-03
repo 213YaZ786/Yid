@@ -56,7 +56,7 @@ fun FolderDialog(
                     // Folders have their own file, so emptying one does not
                     // delete it. Saying so keeps people from fearing to.
                     Text(
-                        "An empty folder stays until you delete it in Accounts, Folders.",
+                        "An empty folder stays until you delete it",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 8.dp)

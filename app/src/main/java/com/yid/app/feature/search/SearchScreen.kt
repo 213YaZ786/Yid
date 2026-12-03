@@ -1,20 +1,14 @@
 package com.yid.app.feature.search
 
 import com.yid.app.ui.component.GlassSearchField
-import com.yid.app.feature.BarAction
-import com.yid.app.ui.component.BarTitle
-import com.yid.app.ui.component.FloatingTopBar
+import com.yid.app.ui.component.FloatingFrame
+import com.yid.app.ui.component.FloatingTop
 import com.yid.app.ui.component.navigationBarBottom
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.runtime.derivedStateOf
-import com.yid.app.ui.component.plus
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,13 +17,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,28 +29,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yid.app.core.media.MediaDownloader
+import com.yid.app.core.model.MediaItem
 import com.yid.app.core.model.Post
 import com.yid.app.data.settings.SettingsStore
 import com.yid.app.feature.media.MediaViewer
 import com.yid.app.navigation.LocalReadableInset
 import com.yid.app.ui.component.PostCard
 import com.yid.app.ui.component.PageGutter
-import com.yid.app.ui.component.pageCanScroll
 import androidx.compose.ui.res.pluralStringResource
 import com.yid.app.R
 import com.yid.app.ui.icon.YidIcons
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
-/** Search through every post saved on this phone, instantly and offline. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Search through every post saved on this phone, instantly and offline. [onBack] stays in the route's signature: the
+ * system back returns, the page has no arrow (point 49).
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+ */
 @Composable
 fun SearchScreen(
     onBack: () -> Unit,
@@ -73,68 +65,105 @@ fun SearchScreen(
     LaunchedEffect(initialQuery) { initialQuery?.let(viewModel::setQuery) }
     val state by viewModel.state.collectAsState()
     val typed by viewModel.typed.collectAsState()
-    val uriHandler = LocalUriHandler.current
-    val focus = LocalFocusManager.current
     val downloader: MediaDownloader = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
+    SearchContent(
+        state = state,
+        typed = typed,
+        showCounts = settings.showCounts,
+        onQueryChange = viewModel::setQuery,
+        onOpenPost = onOpenPost,
+        onOpenFeed = onOpenFeed,
+        onDownload = { item, post -> downloader.download(item, post.authorHandle, post.permalink) }
+    )
+}
+
+/**
+ * [SearchScreen] without its view model, downloader and settings: the same field, hint and results, drawn from what it
+ * is given, so the screenshot test draws the real screen; [focusRequest] is off on the JVM (no keyboard there). State
+ * hoisting of https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+ */
+@Composable
+internal fun SearchContent(
+    state: SearchUiState,
+    typed: String,
+    showCounts: Boolean,
+    onQueryChange: (String) -> Unit,
+    onOpenPost: (Post) -> Unit,
+    onOpenFeed: (String) -> Unit,
+    onDownload: (MediaItem, Post) -> Unit,
+    focusRequest: Boolean = true
+) {
+    val uriHandler = LocalUriHandler.current
+    val focus = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     var viewing by remember { mutableStateOf<Pair<Post, Int>?>(null) }
 
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    if (focusRequest) LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     viewing?.let { (post, index) ->
         MediaViewer(
             postId = post.id,
             media = post.media,
             startIndex = index,
-            onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
+            onDownload = { onDownload(it, post) },
             onDismiss = { viewing = null }
         )
     }
 
-    // Ported from LinkedOut's SearchScreen: the bar folds away going down and returns going up, the list full screen.
-    // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/search/SearchScreen.kt#SearchScreen
-    // The title shows once the field, the list's first row, has scrolled away (the validated picture, as Yiḍ's FeedScreen headerGone).
-    // not ported: AnimatedVisibility of the Clear icon, Crossfade of the status line, animateItem of that line (point 18, the animations)
-    // The row folds only when the list can scroll (enterAlwaysScrollBehavior's canScroll, which Material's
-    // TopAppBarState reads before it moves heightOffset):
-    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#enterAlwaysScrollBehavior
-    // not ported: enterAlwaysScrollBehavior's snapAnimationSpec, flingAnimationSpec and state (the defaults, as before)
+    // "Search" bare and the field under it, both pinned in FloatingFrame's top as Settings' title; the results scroll
+    // under the pair and fade out (Frontr's point 55, Frontr's SearchScreen.kt:145-174). No bar, no back arrow, no count
+    // line: the count is in the field's placeholder.
     val listState = rememberLazyListState()
-    // Point 40: the row leaves on the way down and returns only at the list's top (exitUntilCollapsed, canScroll of PageScroll.kt).
-    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        // The page's ground is painted under the whole app, see MainActivity.
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        // The status and navigation bars are the list's own, in its content padding.
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            FloatingTopBar(
-                scrollBehavior = scrollBehavior,
-                title = { BarTitle("Search") },
-                navigationIcon = { BarAction(YidIcons.ArrowBack, "Back", onBack) }
+    // One line, only for a state (requests.md point 38): nothing saved, or no match.
+    val hint = when {
+        !state.loaded -> null
+        state.savedCount == 0 -> "Nothing saved yet"
+        typed.isBlank() -> null
+        state.results.isEmpty() -> "No saved post matches"
+        else -> null
+    }
+    val placeholder = if (state.loaded && state.savedCount > 0) {
+        pluralStringResource(
+            R.plurals.search_saved_posts, state.savedCount,
+            java.text.NumberFormat.getIntegerInstance().format(state.savedCount)
+        )
+    } else "Search saved posts"
+
+    FloatingFrame(
+        bottom = navigationBarBottom(),
+        scroll = listState,
+        softEdge = true,
+        top = {
+            FloatingTop("Search")
+            GlassSearchField(
+                value = typed,
+                onValueChange = onQueryChange,
+                placeholder = placeholder,
+                leadingIcon = { Icon(YidIcons.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (typed.isNotEmpty()) {
+                        // A tap target of 48 dp in the field's glass, without a Material icon button.
+                        Icon(
+                            YidIcons.Close,
+                            contentDescription = "Clear",
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button) { onQueryChange("") }
+                                .padding(12.dp)
+                        )
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                focusRequester = focusRequester,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PageGutter)
             )
         }
     ) { padding ->
-        // One line, only for a state (requests.md point 38): nothing saved, or no match; the count is in the field.
-        val hint = when {
-            !state.loaded -> null
-            state.savedCount == 0 -> "Nothing saved yet"
-            typed.isBlank() -> null
-            state.results.isEmpty() -> "No saved post matches"
-            else -> null
-        }
-        val placeholder = if (state.loaded && state.savedCount > 0) {
-            pluralStringResource(
-                R.plurals.search_saved_posts, state.savedCount,
-                java.text.NumberFormat.getIntegerInstance().format(state.savedCount)
-            )
-        } else "Search saved posts"
-
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -143,54 +172,19 @@ fun SearchScreen(
             contentPadding = PaddingValues(
                 start = LocalReadableInset.current,
                 end = LocalReadableInset.current,
-                bottom = navigationBarBottom()
-            ).plus(padding)
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding()
+            )
         ) {
-            // The list's first row, under the bar, as LinkedOut's SearchScreen sets its field.
-            // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/search/SearchScreen.kt#SearchScreen
-            item(key = "field") {
-                GlassSearchField(
-                    value = typed,
-                    onValueChange = viewModel::setQuery,
-                    placeholder = placeholder,
-                    leadingIcon = { Icon(YidIcons.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (typed.isNotEmpty()) {
-                            // A tap target of 48 dp in the field's glass, without a Material icon button.
-                            Icon(
-                                YidIcons.Close,
-                                contentDescription = "Clear",
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable(role = Role.Button) { viewModel.setQuery("") }
-                                    .padding(12.dp)
-                            )
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                    focusRequester = focusRequester,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter)
-                )
-            }
-
+            // The hint, under the field, placed with animateItem as the posts are.
             if (hint != null) {
-                item(key = "hint") {
+                item(key = "status") {
                     Text(
                         hint,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(32.dp)
-                    )
-                }
-            } else if (state.results.isNotEmpty()) {
-                item(key = "count") {
-                    Text(
-                        if (state.results.size == 1) "1 post" else "${state.results.size} posts",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 32.dp).animateItem()
                     )
                 }
             }
@@ -204,9 +198,10 @@ fun SearchScreen(
                     },
                     onOpenProfile = onOpenFeed,
                     onOpenLink = { uriHandler.openUri(it) },
-                    onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
-                    showStats = settings.showCounts,
+                    onDownload = { onDownload(it, post) },
+                    showStats = showCounts,
                     onOpenMedia = { index -> viewing = post to index },
+                    marks = typed,
                     modifier = Modifier.animateItem()
                 )
             }

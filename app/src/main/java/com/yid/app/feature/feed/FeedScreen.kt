@@ -2,13 +2,11 @@ package com.yid.app.feature.feed
 
 import com.yid.app.ui.component.ZoneAlertDialog
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import com.yid.app.ui.component.EmptyZone
 import com.yid.app.ui.component.ScrollUpButton
 import com.yid.app.ui.icon.YidIcons
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import com.yid.app.ui.component.pageCanScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
@@ -26,7 +24,6 @@ import com.yid.app.ui.component.RejectOnFailure
 import com.yid.app.ui.component.rememberHaptics
 import com.yid.app.ui.component.LoadingMark
 import com.yid.app.ui.component.PullRevealBox
-import com.yid.app.ui.component.BarTitle
 import com.yid.app.ui.component.navigationBarBottom
 import com.yid.app.ui.component.BoldButton
 import androidx.compose.foundation.layout.WindowInsets
@@ -43,7 +40,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +51,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.yid.app.navigation.LocalReadableInset
@@ -65,7 +60,6 @@ import com.yid.app.core.model.MediaItem
 import com.yid.app.core.model.MediaType
 import com.yid.app.core.model.Post
 import com.yid.app.feature.media.MediaViewer
-import com.yid.app.ui.component.FloatingTopBar
 import com.yid.app.ui.component.ErrorPanel
 import com.yid.app.ui.component.LocalDockPadding
 import com.yid.app.ui.component.LocalInlinePlaying
@@ -84,8 +78,7 @@ private enum class FeedFooter { Loading, Retry, More, End }
  * One account: Bluesky's compact profile header as the list's first item, then its posts.
  *
  * The header is always there, even before anything loaded, so you can follow an account whose feed is momentarily
- * unreachable. While it is on screen no bar is drawn (the system gesture goes back, the pull refreshes); once it has
- * left, the floating capsule comes in with the name as its title.
+ * unreachable. No bar is drawn (the system gesture goes back, the pull refreshes), even once the header has left.
  * Ports:
  * https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/feed/FeedScreen.kt#FeedScreen
  * not ported: kind and AccountKind (LinkedIn's person and company pages: a Bluesky account is one kind)
@@ -134,8 +127,6 @@ fun FeedScreen(
 
     val feed = state.feed
     val name = feed?.displayName?.takeIf { it.isNotBlank() && it != handle }
-    // Declared before the scroll behaviour, which reads it.
-    val headerGone by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
 
     viewing?.let { (postId, media, index) ->
         MediaViewer(
@@ -174,36 +165,20 @@ fun FeedScreen(
         if (shouldLoadMore) viewModel.loadMore()
     }
 
-    // Material's behaviour consumes every upward drag until its bar exists, so with no bar drawn the list never
-    // scrolled and the bar never came. canScroll lets it handle scroll only once the bar is on screen.
-    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#enterAlwaysScrollBehavior
-    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#EnterAlwaysScrollBehavior
-    // not ported: enterAlwaysScrollBehavior (Material's own function is called with canScroll, not copied)
-    // not ported: onPreScroll, onPostScroll, onPostFling (the behaviour's connection: Material's own runs, FeedScrollBehaviorTest drives it)
-    // not ported: flingAnimationSpec, snapAnimationSpec, isScrollingContentAtStart (the app keeps Material's defaults)
-    // Point 40: the bar leaves on the way down and returns only at the list's top (Material's exitUntilCollapsed, the
-    // canScroll of PageScroll.kt), and fades in where it stood instead of popping in at once.
-    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { headerGone && pageCanScroll(listState) })
-    // The bar's fade and the footer's fades read the theme's expressive effects springs (Suite U19, 2026-12-03).
+    // The footer's fades read the theme's expressive effects springs (Suite U19, 2026-12-03).
     // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
     val motionScheme = MaterialTheme.motionScheme
 
+    // No bar on a profile (point 49): the header alone names it, back is the system's, refresh is the pull down. The
+    // name bar that came in once the header had scrolled away goes, with its scroll behaviour and its state, as
+    // Frontr's FeedScreen has none. [onBack] stays for the navigation host.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen
     Scaffold(
         // The page's ground is painted under the whole app, see MainActivity.
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The header starts at the window's top, its banner under the status bar: the list takes the insets itself.
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            AnimatedVisibility(visible = headerGone, enter = fadeIn(motionScheme.defaultEffectsSpec()), exit = fadeOut(motionScheme.defaultEffectsSpec())) {
-                FloatingTopBar(
-                    scrollBehavior = scrollBehavior,
-                    title = { BarTitle(name ?: "@$handle") }
-                )
-            }
-        }
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { _ ->
         Box(Modifier.fillMaxSize()) {
             val inline = rememberInlineTarget(
@@ -272,8 +247,9 @@ fun FeedScreen(
 
                         state.error?.let {
                             item(key = "error") {
+                                // EmptyZone under ErrorPanel sets the page's gutter itself: only the readable inset here.
                                 ErrorPanel(
-                                    modifier = Modifier.padding(horizontal = LocalReadableInset.current).padding(16.dp).animateItem(),
+                                    modifier = Modifier.padding(horizontal = LocalReadableInset.current).padding(vertical = 16.dp).animateItem(),
                                     error = it,
                                     onRetry = viewModel::refresh
                                 )
@@ -286,7 +262,7 @@ fun FeedScreen(
                             if (!state.loading && state.error == null) item(key = "empty") {
                                 EmptyZone(
                                     title = "No posts yet",
-                                    message = "Pull down to refresh.",
+                                    message = "Pull down to refresh",
                                     modifier = Modifier.fillParentMaxHeight(0.5f).padding(horizontal = LocalReadableInset.current).animateItem()
                                 )
                             }

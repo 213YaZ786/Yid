@@ -1,0 +1,101 @@
+package com.yid.app.screenshot
+
+import androidx.compose.runtime.Composable
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yid.app.core.model.Post
+import com.yid.app.core.model.PostStats
+import com.yid.app.di.appModule
+import com.yid.app.feature.search.SearchContent
+import com.yid.app.feature.search.SearchUiState
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Search of point 49 as the app draws it (SearchContent, the real screen without its view model): "Search" bare and
+ * pinned with the field under it, no arrow, no count line, the typed words marked in the cards. Its states: nothing
+ * saved, words typed with matches (an Arabic and a very long name among them), no match.
+ * Drawn as Frontr's SearchScreenshotTest draws its SearchContent
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SearchScreenshotTest.kt#SearchScreenshotTest
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = android.app.Application::class, sdk = [36])
+class SearchScreenshotTest : ScreenshotBase() {
+
+    // The post card reads the settings through Koin.
+    @Before
+    fun startKoinOnce() {
+        startKoin {
+            androidContext(compose.activity.applicationContext)
+            modules(appModule)
+        }
+    }
+
+    @After
+    fun stopKoinAgain() = stopKoin()
+
+    private fun post(rkey: String, handle: String, name: String, text: String) = Post(
+        id = "at://did:plc:$rkey/app.bsky.feed.post/$rkey",
+        authorHandle = handle,
+        authorName = name,
+        text = text,
+        publishedAtMillis = FIXED_NOW - 4L * 60 * 60 * 1000,
+        permalink = "https://bsky.app/profile/$handle/post/$rkey",
+        stats = PostStats(replies = 2, reposts = 5, likes = 40)
+    )
+
+    private val results = listOf(
+        post("a", "trail.example.com", "Anna Trail", "The ridge path is open again after the storm. Ridge walkers, take the upper bend."),
+        post("b", "noura.example.net", "نورة الحسيني", "Photos from the ridge at dawn, ridge mist over the valley"),
+        post(
+            "c", "a-very-long-handle-for-a-trail-trust.bsky.social",
+            "Dr. Alexandra Featherstonehaugh-Mountbatten of the Upper Valleys", "Volunteers needed to clear the ridge path"
+        )
+    )
+
+    @Composable
+    private fun Search(state: SearchUiState, typed: String) {
+        SearchContent(
+            state = state,
+            typed = typed,
+            showCounts = true,
+            onQueryChange = {},
+            onOpenPost = {},
+            onOpenFeed = {},
+            onDownload = { _, _ -> },
+            focusRequest = false
+        )
+    }
+
+    private val nothingSaved = SearchUiState(loaded = true, savedCount = 0)
+    private val marked = SearchUiState(query = "ridge path", loaded = true, savedCount = 1284, results = results)
+    private val noMatch = SearchUiState(query = "lighthouse", loaded = true, savedCount = 1284)
+
+    @Test
+    fun empty() {
+        capture("search_empty") { Search(nothingSaved, "") }
+        captureEdge("search_empty") { Search(nothingSaved, "") }
+    }
+
+    @Test
+    fun typedWithMarks() {
+        capture("search_marked") { Search(marked, "ridge path") }
+        captureEdge("search_marked") { Search(marked, "ridge path") }
+    }
+
+    @Test
+    fun typedWithMarksPlain() = capture("search_marked", plain = true) { Search(marked, "ridge path") }
+
+    @Test
+    fun noMatch() {
+        capture("search_no_match") { Search(noMatch, "lighthouse") }
+        captureEdge("search_no_match") { Search(noMatch, "lighthouse") }
+    }
+}

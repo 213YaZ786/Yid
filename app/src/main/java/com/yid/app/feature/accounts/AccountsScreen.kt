@@ -164,7 +164,7 @@ fun AccountsScreen(
         onUnreadable = {
             openWhenClean = false
             haptics.reject()
-            Toast.makeText(context, "Google did not say where this link leads. Open it and copy the page address.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Open the link, then copy the page's address", Toast.LENGTH_SHORT).show()
         }
     )
 
@@ -184,7 +184,7 @@ fun AccountsScreen(
         val text = PastedText.query(clip) { "bsky.app/" in it }
         if (text.isEmpty()) {
             haptics.reject()
-            Toast.makeText(context, "Nothing to paste. Copy a profile link or a handle first.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Nothing to paste", Toast.LENGTH_SHORT).show()
             return
         }
         query = text
@@ -371,7 +371,7 @@ fun AccountsScreen(
                 }
             } else if (trimmed.isNotEmpty() && candidate == null && visible.isEmpty() && people.isEmpty()) {
                 item(key = "invalid") {
-                    Hint("No one found yet. Search a name, or type a whole handle like jane.bsky.social.")
+                    Hint("No one found")
                 }
             }
 
@@ -410,7 +410,7 @@ fun AccountsScreen(
                 item(key = "folder-empty") {
                     EmptyZone(
                         title = "Nothing in $folder",
-                        message = "File accounts here in Folders.",
+                        message = "File accounts here in Folders",
                         actionLabel = "Open Folders",
                         onAction = onOpenFolders,
                         modifier = Modifier.fillParentMaxHeight(0.7f)
@@ -487,6 +487,7 @@ private fun CandidateCard(handle: String, onOpen: () -> Unit, onFollow: () -> Un
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Avatar(url = null, name = handle, size = 44.dp)
+            // The handle alone: the card is the tap target, its zone says so (no "Tap to" line, point 48).
             Column(Modifier.weight(1f)) {
                 Text(
                     "@$handle",
@@ -494,11 +495,6 @@ private fun CandidateCard(handle: String, onOpen: () -> Unit, onFollow: () -> Un
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    "Tap to read the profile",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }
             BoldButton(onClick = onFollow, filled = true) { Text("Follow") }
@@ -554,7 +550,7 @@ private fun Hint(text: String) {
 private fun EmptyState(modifier: Modifier = Modifier) {
     EmptyZone(
         title = "No accounts yet",
-        message = "Search a name or paste a profile link above.",
+        message = "Search a name or paste a profile link",
         modifier = modifier
     )
 }
