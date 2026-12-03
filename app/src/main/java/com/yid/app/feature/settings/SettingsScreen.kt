@@ -22,26 +22,20 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import com.yid.app.ui.component.pageCanScroll
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,13 +45,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -91,7 +81,6 @@ import com.yid.app.ui.component.SettingsSection
 import com.yid.app.ui.component.SettingsSectionTitle
 import com.yid.app.ui.component.SettingsSwitchTile
 import com.yid.app.ui.component.SettingsTile
-import com.yid.app.ui.component.SettingsTileDialogs
 import com.yid.app.ui.component.SettingsTileGrid
 import com.yid.app.ui.component.SideDockClearance
 import com.yid.app.ui.component.SyncFrequency
@@ -107,7 +96,6 @@ import androidx.compose.ui.res.pluralStringResource
 import com.yid.app.R
 import com.yid.app.data.mute.MutedWordStore
 import com.yid.app.ui.component.MutedWordsDialog
-import kotlin.math.roundToInt
 
 private enum class OpenDialog { NONE, THEME, TEXT_SIZE, KEEP, FREQUENCY, CLEAR, START_TAB, AUTO_DOWNLOAD, UPDATES, LAUNCH_REFRESH, MUTED_WORDS }
 
@@ -121,6 +109,84 @@ private val ACCOUNTS_FILE = SettingsSection("accounts", "Accounts file", Setting
 private val ABOUT = SettingsSection("about", "About", YidIcons.Info)
 private val TROUBLESHOOTING = SettingsSection("troubleshooting", "Troubleshooting", SettingsIcons.Warning)
 private val SECTIONS = listOf(APPEARANCE, MEDIA, READING, BACKGROUND, STORAGE, ACCOUNTS_FILE, ABOUT, TROUBLESHOOTING)
+
+// Appearance's and Media's tiles, moved out of SettingsScreen unchanged: SettingsScreen is past what Robolectric's
+// instrumentation can rewrite ("Too many operations"), as Frontr found and solved by its appearanceTiles.
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+// The choices that open a dialog keep Yiḍ's order among the switches, so their taps come in as lambdas.
+// not ported: keepPlaceTile (Reading stays in SettingsScreen, its order mixed with choices)
+private fun appearanceTiles(
+    settings: com.yid.app.data.settings.Settings,
+    viewModel: SettingsViewModel,
+    onTheme: () -> Unit,
+    onTextSize: () -> Unit
+): List<SettingsTile> = listOf(
+    SettingsActionTile(
+        id = "theme", name = "Theme", title = "Theme", icon = SettingsIcons.Palette,
+        value = themeLabel(settings.themeMode), summary = themeLabel(settings.themeMode),
+        onClick = onTheme
+    ),
+    SettingsSwitchTile(
+        id = "black", name = "Pure black", title = "Pure black", icon = SettingsIcons.Night,
+        summary = "Deeper blacks in dark mode. Easier on the battery with OLED screens.",
+        checked = settings.pureBlack, enabled = settings.themeMode != ThemeMode.LIGHT,
+        onChange = viewModel::setPureBlack
+    ),
+    SettingsSwitchTile(
+        id = "glass", name = "Glass effects", title = "Glass effects", icon = SettingsIcons.AutoAwesome,
+        summary = "Zones and floating buttons in liquid glass, over a soft light in your wallpaper's colours.",
+        checked = settings.glass, onChange = viewModel::setGlass
+    ),
+    SettingsSwitchTile(
+        id = "counts", name = "Counts", title = "Show counts", icon = YidIcons.Heart,
+        summary = "Replies, reposts, quotes and likes under each post.",
+        checked = settings.showCounts, onChange = viewModel::setShowCounts
+    ),
+    SettingsActionTile(
+        id = "textSize", name = "Text size", title = "Text size", icon = SettingsIcons.FormatSize,
+        value = textScaleLabel(settings.textScale),
+        summary = textScaleLabel(settings.textScale) + ", on top of Android's font size",
+        onClick = onTextSize
+    ),
+    SettingsSwitchTile(
+        id = "compact", name = "Compact posts", title = "Compact posts", icon = SettingsIcons.GridView,
+        summary = "Tighter spacing, smaller avatars and shorter pictures. More posts on screen.",
+        checked = settings.compactPosts, onChange = viewModel::setCompactPosts
+    ),
+    SettingsSwitchTile(
+        id = "square", name = "Square avatars", title = "Square avatars", icon = YidIcons.Person,
+        summary = "Rounded squares instead of circles.",
+        checked = settings.squareAvatars, onChange = viewModel::setSquareAvatars
+    )
+)
+
+private fun mediaTiles(
+    settings: com.yid.app.data.settings.Settings,
+    viewModel: SettingsViewModel,
+    onAutoSave: () -> Unit
+): List<SettingsTile> = listOf(
+    SettingsSwitchTile(
+        id = "mediaWifi", name = "Media on Wi-Fi", title = "Media on Wi-Fi only", icon = SettingsIcons.Wifi,
+        summary = "On mobile data, pictures and videos wait for a tap. Avatars still load.",
+        checked = settings.mediaOnWifiOnly, onChange = viewModel::setMediaOnWifiOnly
+    ),
+    SettingsActionTile(
+        id = "autoSave", name = "Save media", title = "Save media automatically", icon = YidIcons.Download,
+        value = autoDownloadLabel(settings.autoDownloadMedia), summary = autoDownloadLabel(settings.autoDownloadMedia),
+        onClick = onAutoSave
+    ),
+    SettingsSwitchTile(
+        id = "autoplay", name = "Autoplay", title = "Play videos automatically", icon = YidIcons.Play,
+        summary = "Videos and GIFs play silently in the list as you scroll, and start " +
+            "when opened. Never on mobile data while Wi-Fi only is on.",
+        checked = settings.autoplayVideos, onChange = viewModel::setAutoplayVideos
+    ),
+    SettingsSwitchTile(
+        id = "muted", name = "Start muted", title = "Start videos muted", icon = YidIcons.VolumeOff,
+        summary = "Sound stays off until you tap the speaker.",
+        checked = settings.startMuted, onChange = viewModel::setStartMuted
+    )
+)
 
 private fun updatesLabel(mode: UpdateMode): String = when (mode) {
     UpdateMode.OFF -> "Off"
@@ -181,7 +247,6 @@ fun SettingsScreen(
     val mutedStore: MutedWordStore = koinInject()
     val mutedCount = mutedStore.items.collectAsState().value.size
     val mutedLabel = if (mutedCount == 0) "None" else pluralStringResource(R.plurals.muted_words, mutedCount, mutedCount)
-    val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current)
     val uriHandler = LocalUriHandler.current
     val haptics = rememberHaptics()
     // The guide's tile says how many steps are left, read from the system as the guide reads them.
@@ -208,8 +273,6 @@ fun SettingsScreen(
         onDispose { lifecycle.removeObserver(observer) }
     }
     var dialog by rememberSaveable { mutableStateOf(OpenDialog.NONE) }
-    // The tile whose long press is open (its id), "" when none.
-    var tileId by rememberSaveable { mutableStateOf("") }
     var sectionId by rememberSaveable { mutableStateOf(APPEARANCE.id) }
     val section = SECTIONS.first { it.id == sectionId }
     // On a phone every section starts folded; the one open stays open across a turn of the screen.
@@ -219,15 +282,9 @@ fun SettingsScreen(
     // list on a phone, the chosen section's page on a wide window (it starts at the top again for each section).
     val compactScroll = rememberScrollState()
     val detailScroll = rememberSaveable(sectionId, saver = ScrollState.Saver) { ScrollState(0) }
-    // The top row leaves going down and returns only at the page's top, the content full screen. Whether the window is
-    // wide is written by the BoxWithConstraints below, so a drag reads the scroll state FloatingFrame really scrolls
-    // (pageCanScroll): a page that fits does not fold the top row.
-    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/settings/SettingsScreen.kt#SettingsScreen
-    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
-    var wideWindow by remember { mutableStateOf(false) }
-    val topBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
-        canScroll = { pageCanScroll(if (wideWindow) detailScroll else compactScroll) }
-    )
+    // The title stays pinned, the page fades under it (Frontr's point 50, Suite U13).
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+    // not ported: topBarScroll (exitUntilCollapsedScrollBehavior, Frontr's point 50: the title stays)
 
     LaunchedEffect(Unit) { viewModel.measureStorage() }
 
@@ -312,70 +369,14 @@ fun SettingsScreen(
     }
 
     // Every tile of a section, in the order of Yiḍ's rows: a switch where it was a switch, a tile that opens a choice,
-    // a page or a link where it was a row. The value is the second line, the summary the long press's explanation.
+    // a page or a link where it was a row. The value is the second line, and a tap or a long press does the tile's action.
     val tiles: Map<SettingsSection, List<SettingsTile>> = mapOf(
-        APPEARANCE to listOf(
-            SettingsActionTile(
-                id = "theme", name = "Theme", title = "Theme", icon = SettingsIcons.Palette,
-                value = themeLabel(settings.themeMode), summary = themeLabel(settings.themeMode),
-                onClick = { dialog = OpenDialog.THEME }
-            ),
-            SettingsSwitchTile(
-                id = "black", name = "Pure black", title = "Pure black", icon = SettingsIcons.Night,
-                summary = "Deeper blacks in dark mode. Easier on the battery with OLED screens.",
-                checked = settings.pureBlack, enabled = settings.themeMode != ThemeMode.LIGHT,
-                onChange = viewModel::setPureBlack
-            ),
-            SettingsSwitchTile(
-                id = "glass", name = "Glass effects", title = "Glass effects", icon = SettingsIcons.AutoAwesome,
-                summary = "Zones and floating buttons in liquid glass, over a soft light in your wallpaper's colours.",
-                checked = settings.glass, onChange = viewModel::setGlass
-            ),
-            SettingsSwitchTile(
-                id = "counts", name = "Counts", title = "Show counts", icon = YidIcons.Heart,
-                summary = "Replies, reposts, quotes and likes under each post.",
-                checked = settings.showCounts, onChange = viewModel::setShowCounts
-            ),
-            SettingsActionTile(
-                id = "textSize", name = "Text size", title = "Text size", icon = SettingsIcons.FormatSize,
-                value = textScaleLabel(settings.textScale),
-                summary = textScaleLabel(settings.textScale) + ", on top of Android's font size",
-                onClick = { dialog = OpenDialog.TEXT_SIZE }
-            ),
-            SettingsSwitchTile(
-                id = "compact", name = "Compact posts", title = "Compact posts", icon = SettingsIcons.GridView,
-                summary = "Tighter spacing, smaller avatars and shorter pictures. More posts on screen.",
-                checked = settings.compactPosts, onChange = viewModel::setCompactPosts
-            ),
-            SettingsSwitchTile(
-                id = "square", name = "Square avatars", title = "Square avatars", icon = YidIcons.Person,
-                summary = "Rounded squares instead of circles.",
-                checked = settings.squareAvatars, onChange = viewModel::setSquareAvatars
-            )
+        APPEARANCE to appearanceTiles(
+            settings, viewModel,
+            onTheme = { dialog = OpenDialog.THEME },
+            onTextSize = { dialog = OpenDialog.TEXT_SIZE }
         ),
-        MEDIA to listOf(
-            SettingsSwitchTile(
-                id = "mediaWifi", name = "Media on Wi-Fi", title = "Media on Wi-Fi only", icon = SettingsIcons.Wifi,
-                summary = "On mobile data, pictures and videos wait for a tap. Avatars still load.",
-                checked = settings.mediaOnWifiOnly, onChange = viewModel::setMediaOnWifiOnly
-            ),
-            SettingsActionTile(
-                id = "autoSave", name = "Save media", title = "Save media automatically", icon = YidIcons.Download,
-                value = autoDownloadLabel(settings.autoDownloadMedia), summary = autoDownloadLabel(settings.autoDownloadMedia),
-                onClick = { dialog = OpenDialog.AUTO_DOWNLOAD }
-            ),
-            SettingsSwitchTile(
-                id = "autoplay", name = "Autoplay", title = "Play videos automatically", icon = YidIcons.Play,
-                summary = "Videos and GIFs play silently in the list as you scroll, and start " +
-                    "when opened. Never on mobile data while Wi-Fi only is on.",
-                checked = settings.autoplayVideos, onChange = viewModel::setAutoplayVideos
-            ),
-            SettingsSwitchTile(
-                id = "muted", name = "Start muted", title = "Start videos muted", icon = YidIcons.VolumeOff,
-                summary = "Sound stays off until you tap the speaker.",
-                checked = settings.startMuted, onChange = viewModel::setStartMuted
-            )
-        ),
+        MEDIA to mediaTiles(settings, viewModel, onAutoSave = { dialog = OpenDialog.AUTO_DOWNLOAD }),
         READING to listOf(
             SettingsActionTile(
                 id = "startTab", name = "Start on", title = "Start on", icon = YidIcons.Home,
@@ -411,7 +412,10 @@ fun SettingsScreen(
                 onClick = { openLinkSettings(context) }
             )
         ),
-        BACKGROUND to listOf(
+        // Frequency is listed only while Check for new posts is on, as the kit hides the switch tiles that depend on it
+        // (Frontr's takeIf in listOfNotNull, androidx Preference's setVisible):
+        // https://github.com/androidx/androidx/blob/androidx-main/preference/preference/src/main/java/androidx/preference/Preference.java#setVisible
+        BACKGROUND to listOfNotNull(
             SettingsSwitchTile(
                 id = "sync", name = "New posts", title = "Check for new posts", icon = YidIcons.Refresh,
                 summary = "Keeps Home up to date and saves new posts, even when the app is closed.",
@@ -426,14 +430,9 @@ fun SettingsScreen(
             SettingsActionTile(
                 id = "frequency", name = "Frequency", title = "Frequency", icon = SettingsIcons.Timer,
                 value = intervalLabel(settings.syncIntervalMinutes),
-                summary = if (settings.backgroundSync) {
-                    "Checks run " + intervalLabel(settings.syncIntervalMinutes).replaceFirstChar { it.lowercase() } + "."
-                } else {
-                    "Needs \"Check for new posts\"."
-                },
-                // Depends on the switch above: a tap then only explains.
-                onClick = if (settings.backgroundSync) ({ dialog = OpenDialog.FREQUENCY }) else ({ tileId = "frequency" })
-            ),
+                summary = "Checks run " + intervalLabel(settings.syncIntervalMinutes).replaceFirstChar { it.lowercase() } + ".",
+                onClick = { dialog = OpenDialog.FREQUENCY }
+            ).takeIf { settings.backgroundSync },
             SettingsSwitchTile(
                 id = "syncWifi", name = "Wi-Fi only", title = "Wi-Fi only", icon = SettingsIcons.Wifi,
                 summary = "Uses no mobile data for background checks.",
@@ -546,7 +545,7 @@ fun SettingsScreen(
     val page: @Composable ColumnScope.(SettingsSection) -> Unit = { which ->
         SettingsSectionTitle(which.title)
         val list: List<SettingsTile> = tiles[which].orEmpty()
-        if (list.isNotEmpty()) SettingsTileGrid(list) { tileId = it.id }
+        if (list.isNotEmpty()) SettingsTileGrid(list)
     }
 
     // The window decides: a list and a page side by side from Medium up, as a phone held upright
@@ -554,29 +553,18 @@ fun SettingsScreen(
     // still needs its room when the readable column no longer clears it (see YidApp's clearsPill).
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = WidthClass.of(maxWidth) != WidthClass.COMPACT
-        SideEffect { wideWindow = wide }
         val inset = LocalReadableInset.current
         val dockRoom = if (wide && inset >= SideDockClearance) SideDockClearance else 0.dp
         val dockPadding = LocalDockPadding.current
         CompositionLocalProvider(LocalReadableInset provides if (wide) 0.dp else inset) {
-            Box(
-                Modifier.fillMaxSize().padding(start = dockRoom)
-                    .nestedScroll(topBarScroll.nestedScrollConnection)
-            ) {
+            Box(Modifier.fillMaxSize().padding(start = dockRoom)) {
+                // The title never moves (no scroll behaviour), the sections fade under it (softEdge), as Frontr's.
                 FloatingFrame(
                     bottom = 0.dp,
                     scroll = if (wide) detailScroll else compactScroll,
-                    // The content runs whole under the window's top while the row folds.
-                    softEdge = false,
+                    softEdge = true,
                     // "Settings" small, bold and centred on the top line, no large title: the sections start 16 dp under it.
-                    top = {
-                        Box(
-                            Modifier
-                                // The row and the status bar's height, so it leaves the window whole.
-                                .onSizeChanged { topBarScroll.state.heightOffsetLimit = -(it.height + statusTop).toFloat() }
-                                .offset { IntOffset(0, topBarScroll.state.heightOffset.roundToInt()) }
-                        ) { FloatingTop("Settings") }
-                    }
+                    top = { FloatingTop("Settings") }
                 ) { padding ->
                     if (wide) {
                         SettingsListDetail(
@@ -601,7 +589,7 @@ fun SettingsScreen(
                             Spacer(Modifier.height(16.dp))
                             SettingsFoldedSections(SECTIONS, open = openSection, onOpen = { openId = it?.id.orEmpty() }) { which ->
                                 val list: List<SettingsTile> = tiles[which].orEmpty()
-                                if (list.isNotEmpty()) SettingsTileGrid(list) { tileId = it.id }
+                                if (list.isNotEmpty()) SettingsTileGrid(list)
                             }
                             Spacer(Modifier.height(24.dp))
                             // The floating dock covers the bottom: the last section stays above it.
@@ -611,10 +599,6 @@ fun SettingsScreen(
                 }
             }
         }
-    }
-
-    tiles.values.flatten().firstOrNull { it.id == tileId }?.let { tile ->
-        SettingsTileDialogs(tile, onDismiss = { tileId = "" })
     }
 
     when (dialog) {

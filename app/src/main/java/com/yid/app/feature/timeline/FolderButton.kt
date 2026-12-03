@@ -2,7 +2,6 @@ package com.yid.app.feature.timeline
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -84,9 +83,12 @@ fun FolderButton(
     val inset = LocalReadableInset.current
     val longPress = LocalViewConfiguration.current.longPressTimeoutMillis
 
-    // Pops in when Home appears rather than being there already.
+    // Pops in when Home appears rather than being there already. The pop and the lift read the theme's expressive
+    // spatial springs (Suite U19, 2026-12-03).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
+    val motionScheme = MaterialTheme.motionScheme
     val entrance = remember { Animatable(0.6f) }
-    LaunchedEffect(Unit) { entrance.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 380f)) }
+    LaunchedEffect(Unit) { entrance.animateTo(1f, motionScheme.defaultSpatialSpec()) }
 
     BoxWithConstraints(
         Modifier
@@ -110,7 +112,7 @@ fun FolderButton(
                 pressed -> 0.92f
                 else -> 1f
             },
-            spring(dampingRatio = 0.5f, stiffness = 500f),
+            motionScheme.fastSpatialSpec(),
             label = "lift"
         )
 

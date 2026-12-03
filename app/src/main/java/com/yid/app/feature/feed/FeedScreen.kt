@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -186,6 +185,9 @@ fun FeedScreen(
     // canScroll of PageScroll.kt), and fades in where it stood instead of popping in at once.
     // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { headerGone && pageCanScroll(listState) })
+    // The bar's fade and the footer's fades read the theme's expressive effects springs (Suite U19, 2026-12-03).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
+    val motionScheme = MaterialTheme.motionScheme
 
     Scaffold(
         // The page's ground is painted under the whole app, see MainActivity.
@@ -195,7 +197,7 @@ fun FeedScreen(
         // The header starts at the window's top, its banner under the status bar: the list takes the insets itself.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            AnimatedVisibility(visible = headerGone, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
+            AnimatedVisibility(visible = headerGone, enter = fadeIn(motionScheme.defaultEffectsSpec()), exit = fadeOut(motionScheme.defaultEffectsSpec())) {
                 FloatingTopBar(
                     scrollBehavior = scrollBehavior,
                     title = { BarTitle(name ?: "@$handle") }
@@ -331,7 +333,7 @@ fun FeedScreen(
                                 AnimatedContent(
                                     targetState = footer,
                                     transitionSpec = {
-                                        (fadeIn(tween(110, delayMillis = 90)) togetherWith fadeOut(tween(90)))
+                                        (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
                                             .using(SizeTransform(clip = false) { _, _ -> snap() })
                                     },
                                     label = "feedFooter"

@@ -21,17 +21,15 @@ class FailureMessageTest {
 
     @Test
     fun deviceIgnoresCounts() {
-        assertEquals(
-            "You are offline" to "Saved posts stay readable. New ones load when you are back online.",
-            message(listOf(offline, offline), 10)
-        )
+        // A dialog says a title and one short line (the kit's FailureDialog since Suite U13): offline has no count.
+        // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/test/java/com/linkedout/app/feature/timeline/FailureMessageTest.kt#deviceIgnoresCounts
+        assertEquals("You are offline" to "", message(listOf(offline, offline), 10))
     }
 
     @Test
     fun networkCountsOutOfFollowed() {
         assertEquals(
-            "Your connection does not reach Bluesky" to
-                "2 of 10 profiles were not updated. Their saved posts stay readable.",
+            "Your connection does not reach Bluesky" to "2 of 10 profiles not updated",
             message(listOf(dns, dns), 10)
         )
     }
@@ -39,8 +37,7 @@ class FailureMessageTest {
     @Test
     fun hostAdvisesWaiting() {
         assertEquals(
-            "Bluesky is holding back guests" to
-                "3 of 40 profiles were not updated. Their saved posts stay readable. Try again in a few minutes.",
+            "Bluesky is holding back guests" to "3 of 40 profiles not updated",
             message(listOf(rate, rate, rate), 40)
         )
     }
@@ -48,8 +45,7 @@ class FailureMessageTest {
     @Test
     fun serviceRefusalsAreTheHostsToo() {
         assertEquals(
-            "Bluesky is holding back guests" to
-                "2 of 5 profiles were not updated. Their saved posts stay readable. Try again in a few minutes.",
+            "Bluesky is holding back guests" to "2 of 5 profiles not updated",
             message(listOf(gone, gone), 5)
         )
     }
@@ -57,8 +53,7 @@ class FailureMessageTest {
     @Test
     fun appCouldNotRead() {
         assertEquals(
-            "Yiḍ could not read some pages" to
-                "2 of 5 profiles were not updated. Their saved posts stay readable.",
+            "Yiḍ could not read some pages" to "2 of 5 profiles not updated",
             message(listOf(unknown, unknown), 5)
         )
     }
@@ -80,26 +75,14 @@ class FailureMessageTest {
 
     @Test
     fun singular() {
-        assertEquals(
-            "1 of 8 profiles was not updated. Their saved posts stay readable.",
-            message(listOf(dns), 8).second
-        )
+        assertEquals("1 of 8 profiles not updated", message(listOf(dns), 8).second)
     }
 
     @Test
     fun unknownFollowedCount() {
-        assertEquals(
-            "3 profiles were not updated. Their saved posts stay readable.",
-            message(listOf(dns, dns, dns), 0).second
-        )
-        assertEquals(
-            "2 profiles were not updated. Their saved posts stay readable.",
-            message(listOf(unknown, unknown), 1).second
-        )
-        assertEquals(
-            "1 profile was not updated. Their saved posts stay readable.",
-            message(listOf(dns), 0).second
-        )
+        assertEquals("3 profiles not updated", message(listOf(dns, dns, dns), 0).second)
+        assertEquals("2 profiles not updated", message(listOf(unknown, unknown), 1).second)
+        assertEquals("1 profile not updated", message(listOf(dns), 0).second)
     }
 
     @Test

@@ -154,6 +154,12 @@ class TopCapsuleDraftScreenshotTest : ScreenshotBase() {
     @Test
     fun homeA2() = capture("top_capsule_home_capsule") { HomeScreen { A2Capsule("All", alert = false) } }
 
+    // Home with posts (the app's PostCard), "Glass effects" off: stock Material 3 (Suite U19), with ScreenshotBase's
+    // plain, as Frontr's homeA2Plain.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/HomeTopDraftScreenshotTest.kt#homeA2Plain
+    @Test
+    fun homeA2Plain() = capture("top_capsule_home_capsule", plain = true) { HomeScreen { A2Capsule("All", alert = false) } }
+
     @Test
     fun homeA2Alert() = capture("top_capsule_home_capsule_alert") { HomeScreen { A2Capsule("All", alert = true) } }
 

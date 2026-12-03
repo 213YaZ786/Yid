@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -31,6 +29,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShapeDefaults
@@ -47,6 +46,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -294,28 +294,42 @@ private val AvatarLeft: Dp = 10.dp
 // https://github.com/androidx/androidx/blob/androidx-main/compose/animation/animation/samples/src/main/java/androidx/compose/animation/samples/AnimatedContentSamples.kt#SimpleAnimatedContentSample
 // not ported: ContainerShapeSquare and the Selected shapes (no toggle here), disabled and elevation tokens.
 // not ported: textStyleFor (its one case here, titleMedium from the medium height up, is the Text's style below)
-// not ported: the outline (the glass pane draws its own rim)
 // not ported: simpleAnimatedContentSample (the sample's function; its AnimatedContent is used here, inline)
 // not ported: foo, bar, baz (the sample's own demo functions)
+// Once followed, its only border is OutlinedButton's own (Suite U19, 2026-12-03: the glass draws no rim any more):
+// outlinedButtonBorder's width and colour, as Frontr's FollowButton.
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Button.kt#outlinedButtonBorder
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/feed/ProfileHeader.kt#FollowButton
+// The press morph and the fades read the theme's motion scheme; Button's own morph takes DefaultEffects "to prevent any
+// bounce in this component", so the corner does too.
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Button.kt#L252-L260
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
 @Composable
 private fun FollowButton(following: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
     val glass = LocalGlass.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val density = LocalDensity.current
     val height = ButtonMediumContainerHeight
-    // ContainerShapeRound (CornerFull) morphs to PressedContainerShape (CornerMedium = ShapeDefaults.Medium) with a spring.
+    // ContainerShapeRound (CornerFull) morphs to PressedContainerShape (CornerMedium = ShapeDefaults.Medium).
     val full = with(density) { height.toPx() / 2 }
     val medium = ShapeDefaults.Medium.topStart.toPx(Size(full * 2, full * 2), density)
     val corner by animateFloatAsState(
         targetValue = if (pressed) medium else full,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 380f),
+        animationSpec = motionScheme.defaultEffectsSpec(),
         label = "followCorner"
     )
+    val border = ButtonDefaults.outlinedButtonBorder(enabled = true)
     // The fill is read in the draw block: no recomposition per frame. Same hue, alpha only.
-    val container = animateFloatAsState(if (following) 0f else 1f, tween(200), label = "followContainer")
-    val contentColor by animateColorAsState(if (following) colors.primary else colors.onPrimary, tween(200), label = "followContent")
+    val container = animateFloatAsState(if (following) 0f else 1f, motionScheme.defaultEffectsSpec(), label = "followContainer")
+    val borderAlpha = animateFloatAsState(if (following) 1f else 0f, motionScheme.defaultEffectsSpec(), label = "followLine")
+    val contentColor by animateColorAsState(
+        if (following) colors.primary else colors.onPrimary,
+        motionScheme.defaultEffectsSpec(),
+        label = "followContent"
+    )
     GlassTarget(Modifier) {
         Row(
             Modifier
@@ -328,6 +342,8 @@ private fun FollowButton(following: Boolean, onClick: () -> Unit) {
                 .drawBehind {
                     val outline = RoundedCornerShape(corner).createOutline(size, layoutDirection, this)
                     drawOutline(outline, colors.primary, alpha = container.value)
+                    // Doubled because the layer clips the outer half of the stroke.
+                    drawOutline(outline, border.brush, alpha = borderAlpha.value, style = Stroke(border.width.toPx() * 2f))
                 }
                 .clickable(
                     interactionSource = interactionSource,
@@ -343,7 +359,7 @@ private fun FollowButton(following: Boolean, onClick: () -> Unit) {
             AnimatedContent(
                 targetState = following,
                 transitionSpec = {
-                    (fadeIn(tween(110, delayMillis = 90)) togetherWith fadeOut(tween(90)))
+                    (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
                         .using(SizeTransform(clip = false))
                 },
                 label = "followLabel"

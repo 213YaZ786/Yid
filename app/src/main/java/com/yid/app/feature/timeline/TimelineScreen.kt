@@ -29,15 +29,12 @@ import com.yid.app.ui.component.SelectableDropdownMenuItem
 import com.yid.app.data.accounts.AccountStore
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.foundation.border
 import com.yid.app.ui.component.EmptyZone
-import com.yid.app.ui.component.boldBorder
 import com.yid.app.ui.component.BoldButton
 import com.yid.app.ui.component.LocalDockPadding
 import com.yid.app.ui.component.LocalInlinePlaying
@@ -342,11 +339,19 @@ fun TimelineScreen(
     // https://github.com/androidx/androidx/blob/androidx-main/compose/animation/animation/samples/src/main/java/androidx/compose/animation/samples/AnimatedVisibilitySamples.kt#AnimatedVisibilityWithBooleanVisibleParamNoReceiver
     // not ported: the sample's Box, its fixed size, background and the toggle button around the visible flag
     // not ported: AnimatedVisibilityWithBooleanVisibleParamNoReceiver (the sample's function; its AnimatedVisibility is used here, inline)
+    // The fade reads the theme's default effects spring, the scale and the room its default spatial spring (Suite U19,
+    // 2026-12-03).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
     val alert: @Composable () -> Unit = {
+        val motionScheme = MaterialTheme.motionScheme
         AnimatedVisibility(
             visible = state.errors.isNotEmpty(),
-            enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.6f) + expandHorizontally(tween(200)),
-            exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.6f) + shrinkHorizontally(tween(200))
+            enter = fadeIn(motionScheme.defaultEffectsSpec()) +
+                scaleIn(motionScheme.defaultSpatialSpec(), initialScale = 0.6f) +
+                expandHorizontally(motionScheme.defaultSpatialSpec()),
+            exit = fadeOut(motionScheme.defaultEffectsSpec()) +
+                scaleOut(motionScheme.defaultSpatialSpec(), targetScale = 0.6f) +
+                shrinkHorizontally(motionScheme.defaultSpatialSpec())
         ) {
             BannerAction(
                 icon = YidIcons.Warning,
@@ -608,8 +613,11 @@ private enum class FooterKind { Loading, Failed, More, End }
 // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/timeline/TimelineScreen.kt#TimelineFooter
 // not ported: simpleAnimatedContentSample (the sample's function; its AnimatedContent is used here, inline)
 // not ported: foo, bar, baz (the sample's own demo functions)
+// The fades read the theme's expressive effects springs (Suite U19, 2026-12-03).
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
 @Composable
 private fun TimelineFooter(state: TimelineUiState, onLoadMore: () -> Unit, modifier: Modifier = Modifier) {
+    val motionScheme = MaterialTheme.motionScheme
     val kind = when {
         state.loadingMore -> FooterKind.Loading
         state.pagingFailed -> FooterKind.Failed
@@ -626,7 +634,7 @@ private fun TimelineFooter(state: TimelineUiState, onLoadMore: () -> Unit, modif
         AnimatedContent(
             targetState = kind,
             transitionSpec = {
-                (fadeIn(tween(110, delayMillis = 90)) togetherWith fadeOut(tween(90)))
+                (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
                     .using(SizeTransform(clip = false) { _, _ -> snap() })
             },
             label = "timelineFooter"

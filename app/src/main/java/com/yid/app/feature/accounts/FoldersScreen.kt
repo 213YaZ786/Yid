@@ -26,7 +26,6 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -44,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ButtonDefaults
@@ -239,7 +239,7 @@ private fun FolderZone(
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    AnimatedContent(targetState = count, transitionSpec = fadeThrough(), label = "folderCount") { shown ->
+                    AnimatedContent(targetState = count, transitionSpec = fadeThrough(MaterialTheme.motionScheme), label = "folderCount") { shown ->
                         Text(
                             when (shown) {
                                 0 -> "Empty"
@@ -258,7 +258,7 @@ private fun FolderZone(
                     }
                 }
                 BoldButton(onClick = onToggle) {
-                    AnimatedContent(targetState = open, transitionSpec = fadeThrough(), label = "folderOpen") { opened ->
+                    AnimatedContent(targetState = open, transitionSpec = fadeThrough(MaterialTheme.motionScheme), label = "folderOpen") { opened ->
                         Text(if (opened) "Close" else "Open")
                     }
                 }
@@ -302,7 +302,7 @@ private fun FolderZone(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f).padding(start = 10.dp)
                                 )
-                                AnimatedContent(targetState = here, transitionSpec = fadeThrough(), label = "folderCheck") { filed ->
+                                AnimatedContent(targetState = here, transitionSpec = fadeThrough(MaterialTheme.motionScheme), label = "folderCheck") { filed ->
                                     if (filed) {
                                         Icon(YidIcons.Check, contentDescription = "Filed here", modifier = Modifier.size(18.dp))
                                     } else {
@@ -323,13 +323,15 @@ private fun FolderZone(
     }
 }
 
-// A swap through nothing: the old content out first (90 ms), the new one in after it (110 ms, 90 ms later), never
-// clipped while the size changes (SizeTransform). Material 3's fade through, as AnimatedContent's sample swaps its states:
+// A swap through nothing: the old content out on the theme's fast effects spring, the new one in on its default effects
+// spring (Suite U19, 2026-12-03), never clipped while the size changes (SizeTransform). Material 3's fade through, as
+// AnimatedContent's sample swaps its states:
 // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/accounts/FoldersScreen.kt#fadeThrough
 // https://github.com/androidx/androidx/blob/androidx-main/compose/animation/animation/samples/src/main/java/androidx/compose/animation/samples/AnimatedContentSamples.kt#SimpleAnimatedContentSample
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
 // not ported: SimpleAnimatedContentSample's ContentState, Foo, Bar, Baz and their boxes (the states are the count, open and filed)
-private fun <S> fadeThrough(): AnimatedContentTransitionScope<S>.() -> ContentTransform = {
-    (fadeIn(tween(110, delayMillis = 90)) togetherWith fadeOut(tween(90))).using(SizeTransform(clip = false))
+private fun <S> fadeThrough(motionScheme: MotionScheme): AnimatedContentTransitionScope<S>.() -> ContentTransform = {
+    (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())).using(SizeTransform(clip = false))
 }
 
 // New folder and Rename take the kit's DialogNameField (Android Files' New folder field): label that rises, cursor at the

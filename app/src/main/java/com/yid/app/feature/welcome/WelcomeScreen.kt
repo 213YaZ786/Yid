@@ -63,8 +63,8 @@ import com.yid.app.sync.NewPostNotifier
 import com.yid.app.ui.component.ChoiceDialog
 import com.yid.app.ui.component.LoadingMark
 import com.yid.app.ui.component.SetupTile
-import com.yid.app.ui.component.SetupTileDialog
 import com.yid.app.ui.component.SetupTileGrid
+import com.yid.app.ui.component.StartCookie
 import com.yid.app.ui.component.SyncFrequency
 import com.yid.app.ui.icon.YidIcons
 import org.koin.androidx.compose.koinViewModel
@@ -268,15 +268,9 @@ fun WelcomeScreen(
     val reopened = remember { store.current.welcomeSeen }
     val setup = rememberSetup()
     val steps = setup.tiles
-    // The tile whose long press is open (its id), "" when none.
-    var explained by rememberSaveable { mutableStateOf("") }
     val close = { setup.dialog.value = OpenDialog.NONE }
 
-    WelcomeContent(steps, reopened, onStart = onStart) { explained = it.id }
-
-    steps.firstOrNull { it.id == explained }?.let { tile ->
-        SetupTileDialog(tile, onDismiss = { explained = "" })
-    }
+    WelcomeContent(steps, reopened, onStart = onStart)
 
     when (setup.dialog.value) {
         OpenDialog.NONE -> Unit
@@ -308,7 +302,7 @@ fun WelcomeScreen(
  * app's title and SetupTileGrid take their place), the pinned footer (Start ends the block).
  */
 @Composable
-internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: (origin: Offset) -> Unit, onExplain: (SetupTile) -> Unit = {}) {
+internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: (origin: Offset) -> Unit) {
     val steps = tiles
     // WhatsNewView's body: the scrolling content is a block centred in the window when shorter than it (the viewport is
     // the minimum height of the block). Drawn over the whole window, so it keeps clear of the system bars itself.
@@ -338,8 +332,10 @@ internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: 
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(Modifier.height(24.dp))
-                SetupTileGrid(steps, onExplain)
+                SetupTileGrid(steps)
                 Spacer(Modifier.height(40.dp))
+                // The panes kit's StartCookie: its morph is the library's MorphPolygonShape (start, end, progress).
+                // https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/shape/MorphPolygonShape.kt#MorphPolygonShape
                 StartCookie(description = if (reopened) "Done" else "Start", onClick = onStart)
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }

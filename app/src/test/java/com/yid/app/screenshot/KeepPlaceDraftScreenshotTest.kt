@@ -174,7 +174,7 @@ class KeepPlaceDraftScreenshotTest : ScreenshotBase() {
                 .padding(horizontal = LocalReadableInset.current, vertical = 48.dp)
         ) {
             SettingsSectionTitle("Reading")
-            SettingsTileGrid(reading) {}
+            SettingsTileGrid(reading)
         }
     }
 

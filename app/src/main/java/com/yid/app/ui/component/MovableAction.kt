@@ -1,9 +1,7 @@
 package com.yid.app.ui.component
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.draggable2D
 import androidx.compose.foundation.gestures.rememberDraggable2DState
 import androidx.compose.foundation.layout.Box
@@ -12,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,8 +40,8 @@ import kotlin.math.roundToInt
 
 /**
  * The glass round action of a page, which the finger can move anywhere inside the page's safe area (the bars
- * apart, 16 dp from every edge of the window, whatever its width). Lifted while held (a little larger, a soft
- * shadow), on release it glides on a spring to the nearer side, left or right, at the height it was left. Its
+ * apart, 16 dp from every edge of the window, whatever its width). Lifted while held (a little larger), on release it
+ * glides on a spring to the nearer side, left or right, at the height it was left. Its
  * place is kept as a snap fraction of the movement bounds, so it fits another window size or a turned phone; null
  * is the bottom right corner. A tap calls [onClick]; TalkBack reads [label] and offers [moveLabel] to send it to
  * the other side.
@@ -96,6 +94,10 @@ fun MovableAction(
 
     fun held() = IntRect(IntOffset(offsetPosition.value.x.roundToInt(), offsetPosition.value.y.roundToInt()), size)
 
+    // The glide and the lift read the theme's expressive spatial springs (Suite U19, 2026-12-03), as Frontr's MovableAction.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
+    val motionScheme = MaterialTheme.motionScheme
+
     // Glides to the nearer side, then keeps the fraction once, on landing.
     fun land(to: IntRect) {
         lifted = true
@@ -103,7 +105,7 @@ fun MovableAction(
         gliding = scope.launch {
             Animatable(offsetPosition.value, Offset.VectorConverter).animateTo(
                 Offset(to.left.toFloat(), to.top.toFloat()),
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+                motionScheme.defaultSpatialSpec()
             ) { offsetPosition.value = value }
             lifted = false
             haptics.tick()
@@ -111,15 +113,13 @@ fun MovableAction(
         }
     }
 
-    // The lift and its shadow are Animatables moved by animateTo, as the sample's animatedOffset is, here by the
-    // lifted flag; both are read in the layer while drawing, never in composition.
+    // The lift is an Animatable moved by animateTo, as the sample's animatedOffset is, here by the lifted flag; it is read
+    // in the layer while drawing, never in composition. No shadow of its own (Suite U19): the pane keeps Material's elevation.
     // https://github.com/androidx/androidx/blob/androidx-main/compose/animation/animation-core/samples/src/main/java/androidx/compose/animation/core/samples/AnimatableSamples.kt#AnimatableAnimateToGenericsType
     // not ported: AnimatableAnimateToGenericsType's pointerInput, awaitFirstDown, Offset and Text (the flag is the drag, not a tap)
     val lift = remember { Animatable(1f) }
-    val shadow = remember { Animatable(0f) }
     LaunchedEffect(lifted) {
-        launch { lift.animateTo(if (lifted) 1.12f else 1f, spring(dampingRatio = 0.5f, stiffness = 500f)) }
-        shadow.animateTo(if (lifted) 10f else 0f, spring(dampingRatio = 0.5f, stiffness = 500f))
+        lift.animateTo(if (lifted) 1.12f else 1f, motionScheme.fastSpatialSpec())
     }
     Box(Modifier.fillMaxSize().onSizeChanged { container = it }) {
         if (container != IntSize.Zero) {
@@ -138,12 +138,10 @@ fun MovableAction(
                         },
                         onDragStopped = { land(snapRectToClosestEdge(held(), movementBounds, STASH_TYPE_NONE)) }
                     )
-                    // Lifted: a little larger, a soft shadow.
+                    // Lifted: a little larger.
                     .graphicsLayer {
                         scaleX = lift.value
                         scaleY = lift.value
-                        shadowElevation = shadow.value.coerceAtLeast(0f).dp.toPx()
-                        shape = CircleShape
                     }
                     .semantics(mergeDescendants = true) {
                         customActions = listOf(

@@ -57,6 +57,7 @@ import androidx.graphics.shapes.circle
 import androidx.graphics.shapes.star
 import androidx.graphics.shapes.toPath
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yid.app.feature.welcome.WelcomeContent
 import com.yid.app.ui.component.LoadingMark
 import com.yid.app.ui.component.SetupTile
 import com.yid.app.ui.component.SetupTileGrid
@@ -133,6 +134,12 @@ class WelcomeOpeningDraftScreenshotTest : ScreenshotBase() {
 
     @Test
     fun rest() = capture("welcome_opening_draft") { WelcomeOpeningDraft(tilesRest, onStart = {}) }
+
+    // The guide as the app draws it (WelcomeContent, the kit's StartCookie), "Glass effects" off: stock Material 3 (Suite
+    // U19), with ScreenshotBase's plain, as Frontr's firstRunPlain.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/WelcomeScreenshotTest.kt#firstRunPlain
+    @Test
+    fun guidePlain() = capture("welcome_first_run", plain = true) { WelcomeContent(tilesRest, reopened = false, onStart = {}) }
 
     @Test
     fun pressed() = capture("welcome_opening_pressed_draft") {
@@ -341,7 +348,7 @@ private fun WelcomeOpeningDraft(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(Modifier.height(24.dp))
-                SetupTileGrid(tiles) {}
+                SetupTileGrid(tiles)
                 Spacer(Modifier.height(40.dp))
                 CookieStartDraft(
                     onClick = onStart, description = "Start",

@@ -83,7 +83,6 @@ import com.yid.app.ui.component.DockClearance
 import com.yid.app.ui.component.DockItem
 import com.yid.app.ui.component.FloatingDock
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -174,6 +173,11 @@ private fun YidNavHost(navController: NavHostController) {
         // Owns the shared elements. A post's avatar flies from its card to the
         // opened post instead of one fading out while the other fades in. Only
         // destinations that show posts hand their animated scope down.
+        // The pages' scale reads the theme's default spatial spring, their fades its default effects spring
+        // (Suite U19, 2026-12-03), as Frontr's FrontrApp.
+        // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/navigation/FrontrApp.kt#FrontrApp
+        val motionScheme = MaterialTheme.motionScheme
         SharedTransitionLayout {
         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
         NavHost(
@@ -184,14 +188,14 @@ private fun YidNavHost(navController: NavHostController) {
             // dismissed by the gesture keeps moving the way it started rather
             // than jumping into a different animation halfway.
             enterTransition = {
-                scaleIn(initialScale = 0.94f, animationSpec = tween(NAV_MS)) +
-                    fadeIn(animationSpec = tween(NAV_MS))
+                scaleIn(initialScale = 0.94f, animationSpec = motionScheme.defaultSpatialSpec()) +
+                    fadeIn(animationSpec = motionScheme.defaultEffectsSpec())
             },
-            exitTransition = { fadeOut(animationSpec = tween(NAV_MS)) },
-            popEnterTransition = { fadeIn(animationSpec = tween(NAV_MS)) },
+            exitTransition = { fadeOut(animationSpec = motionScheme.defaultEffectsSpec()) },
+            popEnterTransition = { fadeIn(animationSpec = motionScheme.defaultEffectsSpec()) },
             popExitTransition = {
-                scaleOut(targetScale = 0.94f, animationSpec = tween(NAV_MS)) +
-                    fadeOut(animationSpec = tween(NAV_MS))
+                scaleOut(targetScale = 0.94f, animationSpec = motionScheme.defaultSpatialSpec()) +
+                    fadeOut(animationSpec = motionScheme.defaultEffectsSpec())
             },
             modifier = Modifier
                 .fillMaxSize()
@@ -543,6 +547,3 @@ private fun MainTabs(
         if (revealing) StartRevealOverlay(startReveal)
     }
 }
-
-/** Long enough to be read as motion, short enough not to be waited on. */
-private const val NAV_MS = 260

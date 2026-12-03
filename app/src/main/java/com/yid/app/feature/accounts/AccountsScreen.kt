@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -220,11 +219,14 @@ fun AccountsScreen(
     // https://github.com/androidx/androidx/blob/androidx-main/compose/animation/animation/samples/src/main/java/androidx/compose/animation/samples/AnimatedVisibilitySamples.kt#AnimatedVisibilityWithBooleanVisibleParamNoReceiver
     // not ported: AnimatedVisibilityWithBooleanVisibleParamNoReceiver's clickable Box toggling `visible`, its Alignment.Center
     // and its corner radius animated by `transition.animateDp` (the Clear icon is shown by the query, and has no corner)
+    // The fade reads the theme's default effects spring, the room its default spatial spring (Suite U19, 2026-12-03).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
     val fieldActions: @Composable () -> Unit = {
+        val motionScheme = MaterialTheme.motionScheme
         AnimatedVisibility(
             visible = query.isNotEmpty(),
-            enter = fadeIn(tween(200)) + expandHorizontally(tween(200)),
-            exit = fadeOut(tween(200)) + shrinkHorizontally(tween(200))
+            enter = fadeIn(motionScheme.defaultEffectsSpec()) + expandHorizontally(motionScheme.defaultSpatialSpec()),
+            exit = fadeOut(motionScheme.defaultEffectsSpec()) + shrinkHorizontally(motionScheme.defaultSpatialSpec())
         ) {
             BoldIconButton(onClick = { query = "" }) {
                 Icon(YidIcons.Close, contentDescription = "Clear")

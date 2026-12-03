@@ -47,6 +47,6 @@ class SettingsTilesSmokeScreenshotTest : ScreenshotBase() {
 
     @Test
     fun tiles() = capture("settings_tiles_smoke") {
-        Column { SettingsTileGrid(tiles, onExplain = {}) }
+        Column { SettingsTileGrid(tiles) }
     }
 }

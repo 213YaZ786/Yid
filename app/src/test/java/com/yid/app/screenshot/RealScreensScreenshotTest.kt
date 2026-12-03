@@ -111,6 +111,14 @@ class RealScreensScreenshotTest : ScreenshotBase() {
     @Test
     fun profilePerson() = capture("real_profile_person") { Header(person, "Anna Trail") }
 
+    // "Glass effects" off: stock Material 3 (Suite U19), with ScreenshotBase's plain, as Frontr's subPagePlain.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/UserPageScreenshotTest.kt#subPagePlain
+    @Test
+    fun profilePersonPlain() = capture("real_profile_person", plain = true) { Header(person, "Anna Trail") }
+
+    @Test
+    fun profileFollowingPlain() = capture("real_profile_following", plain = true) { Header(person, "Anna Trail", following = true) }
+
     @Test
     fun profilePersonEdge() = captureEdge("real_profile_person") { Header(person, "Anna Trail") }
 

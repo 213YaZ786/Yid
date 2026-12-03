@@ -101,7 +101,7 @@ class LaunchRefreshDraftScreenshotTest : ScreenshotBase() {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxWidth().statusBarsPadding()) {
                 SettingsSectionTitle("Reading")
-                SettingsTileGrid(tiles(stop)) {}
+                SettingsTileGrid(tiles(stop))
             }
             if (open) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)), contentAlignment = Alignment.Center) {
