@@ -44,7 +44,8 @@ val LocalInlinePlaybackAllowed = compositionLocalOf { true }
 val LocalInlinePlaying = compositionLocalOf<String?> { null }
 
 /** The attachment that plays inline for this post, if any. */
-fun Post.inlinePlayable(): MediaItem? = media.firstOrNull { it.type != MediaType.PHOTO }
+// A !warn post's video never plays in the list, shown or not: its media opens only in the viewer, from its pane.
+fun Post.inlinePlayable(): MediaItem? = if (warned || neverShown) null else media.firstOrNull { it.type != MediaType.PHOTO }
 
 /**
  * Picks the post to play: the first one with a video or GIF that is mostly

@@ -361,7 +361,15 @@ fun AccountsScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = 7.dp)
                 )
             }
-            if (candidate != null && !alreadyFollowed) {
+            // The people search found the typed account labelled, or asking for signed-in readers: never offered to
+            // follow, one line says why in its place (Frontr's AccountsScreen does the same for a sub marked sensitive).
+            val candidateHidden = candidate?.let { typed -> people.firstOrNull { it.handle.equals(typed, ignoreCase = true) } }
+                ?.takeIf { it.sensitive || it.signedInOnly }
+            if (candidate != null && !alreadyFollowed && candidateHidden != null) {
+                item(key = "candidate-hidden") {
+                    Hint(if (candidateHidden.sensitive) "This account is marked sensitive" else "This account asks readers to sign in")
+                }
+            } else if (candidate != null && !alreadyFollowed) {
                 item(key = "candidate") {
                     CandidateCard(
                         handle = candidate,
@@ -387,7 +395,11 @@ fun AccountsScreen(
 
             // People from the search, those already followed left out: they
             // are in the list above.
-            val newPeople = people.filterNot { actor -> rows.any { it.handle.equals(actor.handle, ignoreCase = true) } }
+            val found = people.filterNot { actor -> rows.any { it.handle.equals(actor.handle, ignoreCase = true) } }
+            // People Bluesky labels, or who ask for signed-in readers, are not offered: no card, no avatar fetched.
+            // One line in their place says how many and why; the typed account's own line is above.
+            val newPeople = found.filterNot { it.sensitive || it.signedInOnly }
+            val leftOut = found.filter { (it.sensitive || it.signedInOnly) && !it.handle.equals(candidate, ignoreCase = true) }
             if (newPeople.isNotEmpty()) {
                 item(key = "people-title") {
                     Text(
@@ -400,6 +412,19 @@ fun AccountsScreen(
                 }
                 items(newPeople, key = { "person-${it.handle}" }) { actor ->
                     PersonCard(actor = actor, onOpen = { open(actor.handle) }, onFollow = { viewModel.follow(actor.handle) })
+                }
+            }
+            if (leftOut.isNotEmpty()) {
+                item(key = "people-left-out") {
+                    val sensitive = leftOut.count { it.sensitive }
+                    val signIn = leftOut.size - sensitive
+                    Hint(
+                        when {
+                            signIn == 0 -> if (sensitive == 1) "1 account marked sensitive" else "$sensitive accounts marked sensitive"
+                            sensitive == 0 -> if (signIn == 1) "1 account asks readers to sign in" else "$signIn accounts ask readers to sign in"
+                            else -> "${leftOut.size} accounts not shown"
+                        }
+                    )
                 }
             }
 
@@ -453,7 +478,12 @@ private fun AccountCard(row: AccountRow, onClick: () -> Unit, onFile: (() -> Uni
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    row.lastPostMillis?.let(::relativeTime) ?: "Not read yet",
+                    // Labelled by Bluesky, or asking for signed-in readers: none of its posts is shown, the row says why.
+                    when {
+                        row.sensitive -> "Marked sensitive"
+                        row.signedInOnly -> "Asks readers to sign in"
+                        else -> row.lastPostMillis?.let(::relativeTime) ?: "Not read yet"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

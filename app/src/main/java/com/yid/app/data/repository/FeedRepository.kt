@@ -1,9 +1,11 @@
 package com.yid.app.data.repository
 
 import com.yid.app.core.common.Outcome
+import com.yid.app.core.media.OfflineMedia
 import com.yid.app.core.model.Conversation
 import com.yid.app.core.model.Feed
 import com.yid.app.data.bsky.BskyApi
+import com.yid.app.data.marks.PostMarks
 import com.yid.app.data.read.ReadMarks
 
 /**
@@ -11,7 +13,12 @@ import com.yid.app.data.read.ReadMarks
  * Bluesky's public API, which pages back through history for real, so there
  * is no choice of server to make and no fallback to try.
  */
-class FeedRepository(private val api: BskyApi, private val marks: ReadMarks) {
+class FeedRepository(
+    private val api: BskyApi,
+    private val marks: ReadMarks,
+    private val postMarks: PostMarks,
+    private val offline: OfflineMedia
+) {
 
     /**
      * Every page and refresh of Home and of a profile comes through here, so
@@ -20,12 +27,91 @@ class FeedRepository(private val api: BskyApi, private val marks: ReadMarks) {
      * switch reads from disk and never reaches this. LinkedOut calls
      * markReadIfOld in its TimelineViewModel after the same two reads:
      * https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/timeline/TimelineViewModel.kt
+     * What Bluesky labels sensitive, or asks for signed-in readers, never leaves this function (leaveOutSensitive).
      */
+    // not ported: refresh, showFolder, reconcile, followedKeys, onFolders, filedIn, loadMore, fetch (LinkedOut's
+    // TimelineViewModel is cited for markReadIfOld alone: these are its screen's work, Yiḍ's TimelineViewModel has its own)
     suspend fun loadFeed(handle: String, cursor: String? = null): Outcome<Feed> =
-        api.feed(handle, cursor).also { outcome ->
-            if (outcome is Outcome.Success) marks.markReadIfOld(outcome.value.posts.map { it.id to it.publishedAtMillis })
+        leaveOutSensitive(api.feed(handle, cursor)).also { outcome ->
+            if (outcome is Outcome.Success) {
+                marks.markReadIfOld(outcome.value.posts.map { it.id to it.publishedAtMillis })
+                forgetLeftOut(outcome.value.leftOut, if (outcome.value.neverShown) outcome.value.handle else null)
+            }
         }
 
-    /** A post's conversation. Never cached: replies change all the time. */
-    suspend fun loadConversation(atUri: String): Outcome<Conversation> = api.thread(atUri)
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#FeedRepository
+    // (its leaveOutSensitive, Feed.leftOut and loadConversation's empty answer), for Bluesky's labels as BskyParser's
+    // ModerationDecision reads them, and a blur with noOverride as
+    // https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider
+    // has it: content no tap can show. It never leaves this repository, so no list, Coil, the player, a save or a
+    // notification ever sees it. There is no setting to show it.
+    // not ported: readFeed, followOn, spelling, EXTRA_PAGES (Reddit's paging: Bluesky's cursor pages for real)
+    // not ported: loadMoreComments (a Bluesky thread arrives whole)
+    // not ported: ContentHider, labelName, ModerationDetailsDialog (the !warn pane is PostCard's ContentHider; a
+    // labelled post has nothing to explain)
+    /**
+     * A feed read, without what is labelled. An account labelled, or asking for signed-in readers, comes back marked,
+     * with no post, avatar, banner, bio, counts or further page, so its page says so alone and nothing of it is drawn.
+     * A post labelled, or of an author labelled or asking for signed-in readers (a repost's post keeps its own author),
+     * is left out, and its id rides along ([Feed.leftOut]) so FeedCache.append drops a copy stored before the label
+     * was read.
+     */
+    private fun leaveOutSensitive(outcome: Outcome<Feed>): Outcome<Feed> {
+        if (outcome !is Outcome.Success) return outcome
+        val feed = outcome.value
+        if (feed.neverShown) {
+            return Outcome.Success(
+                feed.copy(
+                    posts = emptyList(), nextCursor = null, avatarUrl = null, bannerUrl = null, bio = null, stats = null,
+                    joined = null, verified = null, leftOut = feed.posts.mapTo(HashSet()) { it.id }
+                )
+            )
+        }
+        val blur = feed.posts.filter { it.neverShown }.mapTo(HashSet()) { it.id }
+        if (blur.isEmpty()) return outcome
+        return Outcome.Success(feed.copy(posts = feed.posts.filterNot { it.id in blur }, leftOut = blur))
+    }
+
+    /**
+     * Liked and Archived keep their own copy of each post, and the media saved for offline reading its own files:
+     * a copy made before a label was read goes with the stored one ([leftOut]), and every copy of an account
+     * labelled ([account]). Frontr leaves these copies; they would show in Liked, Archived and Saved media.
+     */
+    private suspend fun forgetLeftOut(leftOut: Set<String>, account: String?) {
+        if (leftOut.isEmpty() && account == null) return
+        fun gone(id: String, author: String) = id in leftOut || (account != null && author.equals(account, ignoreCase = true))
+        val current = postMarks.marks.value
+        current.liked.filter { gone(it.id, it.authorHandle) }.forEach(postMarks::toggleLike)
+        current.archived.filter { gone(it.id, it.authorHandle) }.forEach(postMarks::toggleArchive)
+        offline.entries().filter { gone(it.postId, it.handle) }.forEach { offline.delete(it.file) }
+    }
+
+    /**
+     * A post's conversation. Never cached: replies change all the time. A post labelled, or of an author labelled or
+     * asking for signed-in readers, comes back as an empty conversation that says why ([Conversation.sensitive],
+     * [Conversation.signedInOnly]): no post, reply or address of its media reaches the screen. In a conversation shown,
+     * every post labelled so is left out, the posts around it stay.
+     */
+    suspend fun loadConversation(atUri: String): Outcome<Conversation> {
+        val outcome = api.thread(atUri)
+        if (outcome !is Outcome.Success) return outcome
+        val conversation = outcome.value
+        val main = conversation.main
+        if (main != null && main.neverShown) {
+            forgetLeftOut(setOf(main.id), null)
+            return Outcome.Success(
+                Conversation(
+                    ancestors = emptyList(), main = null, continuation = emptyList(), replies = emptyList(),
+                    host = conversation.host, sensitive = main.sensitive, signedInOnly = !main.sensitive && main.signedInOnly
+                )
+            )
+        }
+        return Outcome.Success(
+            conversation.copy(
+                ancestors = conversation.ancestors.filterNot { it.neverShown },
+                continuation = conversation.continuation.filterNot { it.neverShown },
+                replies = conversation.replies.map { chain -> chain.filterNot { it.neverShown } }.filter { it.isNotEmpty() }
+            )
+        )
+    }
 }

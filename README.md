@@ -1,3 +1,5 @@
+<img src="fastlane/metadata/android/en-US/images/icon.png" width="96" alt="">
+
 # Yiḍ
 
 Read public Bluesky posts on Android, with no account, no tracking and no ads.
@@ -7,7 +9,9 @@ Read public Bluesky posts on Android, with no account, no tracking and no ads.
 - **Follow accounts** without a Bluesky account. Your list stays on your phone.
 - **Find people by name** in the Accounts tab, or paste a handle or a bsky.app link, even one copied from a Google search.
 - **Read everything in one place.** Home shows all the accounts you follow, newest first, and goes back as far as you scroll. Pull down to refresh.
-- **Sort accounts into folders** and switch Home between them from its title.
+- **Sort accounts into folders** and switch Home between them from the folder menu at the top.
+- **Hide what you have read** in a feed, from that menu, and see your liked and archived posts there.
+- **Mute words**, for a day, a week, a month or for good: posts that hold them fold away.
 - **Open a post** to read the thread around it and its replies, copy its text, share it or open it on Bluesky.
 - **View photos and videos** full screen, zoom in, and save them to your phone.
 - **Read offline.** Posts you have seen are saved on the phone and stay readable without a connection. Their pictures and videos can be saved automatically too.
@@ -24,7 +28,15 @@ Read public Bluesky posts on Android, with no account, no tracking and no ads.
 
 ## Install
 
-Download the latest APK from [Releases](https://github.com/213YaZ786/Yid/releases) and install it. Android 12 or newer is required. Each release lists the SHA-256 of its files in `SHA256SUMS.txt`.
+Download the latest APK from [Releases](https://github.com/213YaZ786/Yid/releases) and install it. Android 12 or newer is required. [Store](https://github.com/213YaZ786/Store), our installer, then keeps it up to date.
+
+## Check the file
+
+Each release gives the file's SHA-256 and the SHA-256 of the certificate that signed it.
+
+- The file: `sha256sum Yid-<version>.apk` must give the release's line.
+- The certificate: `apksigner verify --print-certs Yid-<version>.apk` must give `5d936f4efa3e8db62b9f60aa007b60e31a56b3ff906e1f1c9122fd6800daf6b6`.
+- Where it was built: `gh attestation verify Yid-<version>.apk -R 213YaZ786/Yid`.
 
 ## Having a problem?
 

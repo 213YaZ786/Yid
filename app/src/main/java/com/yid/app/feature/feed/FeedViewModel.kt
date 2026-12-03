@@ -56,6 +56,9 @@ class FeedViewModel(
         if (handle.isBlank()) return
         if (accounts.accounts.value.any { it.handle.equals(handle, ignoreCase = true) }) {
             accounts.remove(handle)
+        } else if (_state.value.feed?.neverShown == true) {
+            // An account Bluesky labels, or one asking for signed-in readers, is never followed, even by a stray call.
+            return
         } else if (accounts.add(handle)) {
             _state.value.feed?.displayName
                 ?.takeIf { it.isNotBlank() && it != handle }

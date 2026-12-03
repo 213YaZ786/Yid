@@ -1,0 +1,9 @@
+Yiḍ reads public Bluesky posts, with no account, no tracking and no ads.
+
+Follow accounts without a Bluesky account: your list stays on your phone. Find people by name, or paste a handle or a bsky.app link. Home shows the newest posts of every account you follow, sorted into folders if you like. Mute the words you do not want to read, and hide what you have already read.
+
+Open a post to read the thread around it and its replies. View photos and videos full screen and save them. Posts you have seen stay readable offline.
+
+You choose whether new posts are checked in the background, and the look: light, dark, pure black, text size, your wallpaper's colours.
+
+Yiḍ reads Bluesky's public service, which answers anyone without an account. Nothing else leaves your phone.

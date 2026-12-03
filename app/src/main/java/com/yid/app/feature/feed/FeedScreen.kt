@@ -71,6 +71,26 @@ import com.yid.app.data.mute.MutedWordStore
 import com.yid.app.feature.timeline.matchAllMuteWords
 import com.yid.app.ui.component.FoldedPost
 
+// Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/EmptyZone.kt#EmptyZone
+// (its title, message, actionLabel and onAction, as this screen's empty states draw it), for a blur with noOverride as
+// https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider has
+// it: the label alone, no Show. Its one action, for an account already followed, is Unfollow (the screen's dialog).
+// As Frontr's SensitiveCommunity; an account asking for signed-in readers names that instead.
+// not ported: EmptyZone's icon and iconShape (a title alone)
+// not ported: ContentHider (its pane, override, labelName, ModerationDetailsDialog and "Learn more": nothing to show,
+// explain or open), ignoreMute and isJustAMute (muted words fold a post in FoldedPost)
+/** What the page of an account Bluesky labels shows: one centred line, and Unfollow when it is followed. */
+@Composable
+internal fun SensitiveAccount(signedInOnly: Boolean, isFollowing: Boolean, onAction: () -> Unit, modifier: Modifier = Modifier) {
+    EmptyZone(
+        title = if (signedInOnly) "This account asks readers to sign in" else "This account is marked sensitive",
+        message = "",
+        actionLabel = if (isFollowing) "Unfollow" else null,
+        onAction = if (isFollowing) onAction else null,
+        modifier = modifier
+    )
+}
+
 // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/feed/FeedScreen.kt#FeedFooter
 private enum class FeedFooter { Loading, Retry, More, End }
 
@@ -163,6 +183,18 @@ fun FeedScreen(
     }
     LaunchedEffect(shouldLoadMore, canMore, pagingFailed) {
         if (shouldLoadMore) viewModel.loadMore()
+    }
+
+    // An account Bluesky labels, or one that asks for signed-in readers: its page says so and nothing else, no header,
+    // no post, no Follow. Already followed, its one action is Unfollow, else the reader could never drop it.
+    if (feed?.neverShown == true) {
+        SensitiveAccount(
+            signedInOnly = !feed.sensitive,
+            isFollowing = isFollowing,
+            onAction = { confirmUnfollow = true },
+            modifier = Modifier.fillMaxSize()
+        )
+        return
     }
 
     // The footer's fades read the theme's expressive effects springs (Suite U19, 2026-12-03).

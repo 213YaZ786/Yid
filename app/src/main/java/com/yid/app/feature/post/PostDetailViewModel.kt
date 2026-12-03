@@ -22,7 +22,11 @@ sealed interface ThreadState {
 data class PostDetailUiState(
     val post: Post? = null,
     val lookingUp: Boolean = true,
-    val thread: ThreadState = ThreadState.Loading
+    val thread: ThreadState = ThreadState.Loading,
+    /** Labelled sensitive by Bluesky (FeedRepository.loadConversation kept nothing of it): the page says so alone. */
+    val sensitive: Boolean = false,
+    /** Its author asks for signed-in readers: the page says so alone. */
+    val signedInOnly: Boolean = false
 ) {
     /** Neither the phone nor the server could produce the post. */
     val missing: Boolean get() = post == null && !lookingUp && thread !is ThreadState.Loading
@@ -57,7 +61,8 @@ class PostDetailViewModel(
         loadedId = id
         hint = from
         viewModelScope.launch {
-            val known = cache.find(id, from) ?: RecentPosts.get(id)
+            // The cache and RecentPosts hold nothing labelled (FeedCache's canonical, loadConversation's filter).
+            val known = (cache.find(id, from) ?: RecentPosts.get(id))?.takeUnless { it.neverShown }
             _state.value = PostDetailUiState(post = known, lookingUp = false, thread = ThreadState.Loading)
             fetchThread()
         }
@@ -81,6 +86,14 @@ class PostDetailViewModel(
         when (val outcome = repository.loadConversation(id)) {
             is Outcome.Success -> {
                 val conversation = outcome.value
+                // Labelled: the copy the phone showed first (stored before the label was read) goes with the rest.
+                if (conversation.sensitive || conversation.signedInOnly) {
+                    _state.value = PostDetailUiState(
+                        post = null, lookingUp = false, thread = ThreadState.Ready(conversation),
+                        sensitive = conversation.sensitive, signedInOnly = conversation.signedInOnly
+                    )
+                    return
+                }
                 RecentPosts.remember(conversation)
                 val known = _state.value.post
                 _state.value = _state.value.copy(

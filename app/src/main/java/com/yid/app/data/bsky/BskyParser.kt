@@ -42,6 +42,8 @@ internal object BskyParser {
         val profile = profileJson?.let { obj(it) }
         val page = obj(feedJson) ?: JsonObject(emptyMap())
         val posts = page.array("feed").mapNotNull { (it as? JsonObject)?.let(::feedItem) }
+        // The account's own labels: labelled, or asking for signed-in readers, nothing of it is shown (FeedRepository).
+        val account = decideAccount(profile)
         return Feed(
             handle = profile?.text("handle") ?: actor,
             displayName = profile?.text("displayName").orEmpty(),
@@ -56,7 +58,9 @@ internal object BskyParser {
             stats = profile?.let {
                 ProfileStats(posts = it.long("postsCount"), following = it.long("followsCount"), followers = it.long("followersCount"))
             },
-            verified = profile?.let(::isVerified)
+            verified = profile?.let(::isVerified),
+            sensitive = account.sensitive,
+            signedInOnly = account.signedInOnly
         )
     }
 
@@ -111,7 +115,12 @@ internal object BskyParser {
         obj(searchJson)?.array("actors").orEmpty().mapNotNull { element ->
             val actor = element as? JsonObject ?: return@mapNotNull null
             val handle = actor.text("handle") ?: return@mapNotNull null
-            Actor(handle = handle, displayName = actor.text("displayName"), avatarUrl = actor.text("avatar")?.let(::thumbnail), description = actor.text("description"), verified = isVerified(actor))
+            val account = decideAccount(actor)
+            Actor(
+                handle = handle, displayName = actor.text("displayName"), avatarUrl = actor.text("avatar")?.let(::thumbnail),
+                description = actor.text("description"), verified = isVerified(actor),
+                sensitive = account.sensitive, signedInOnly = account.signedInOnly
+            )
         }
 
     private fun feedItem(item: JsonObject): Post? {
@@ -120,9 +129,12 @@ internal object BskyParser {
         return when (reason?.text("\$type")) {
             REASON_REPOST -> post.copy(kind = PostKind.REPOST, relatedHandle = reason.obj("by")?.text("handle"))
             REASON_PIN -> post.copy(isPinned = true)
-            // The feed names who a reply answers, the post record only links to it.
+            // The feed names who a reply answers, the post record only links to it. A parent labelled, or of an author
+            // labelled or asking for signed-in readers, is not named: the reply stays, its parent shows nothing.
             else -> if (post.kind == PostKind.REPLY) {
-                post.copy(relatedHandle = item.obj("reply")?.obj("parent")?.obj("author")?.text("handle"))
+                val parent = item.obj("reply")?.obj("parent")
+                val hidden = parent?.text("uri") != null && decidePost(parent).let { it.sensitive || it.signedInOnly }
+                post.copy(relatedHandle = if (hidden) null else parent?.obj("author")?.text("handle"))
             } else {
                 post
             }
@@ -137,6 +149,8 @@ internal object BskyParser {
         val embed = view.obj("embed")
         val quoted = quote(embed)
         val (text, links) = textAndLinks(record)
+        // Its labels, its record's own and its author's (a repost's post keeps its own author, so its labels count).
+        val moderation = decidePost(view)
         return Post(
             id = uri,
             authorHandle = handle,
@@ -161,7 +175,10 @@ internal object BskyParser {
                 likes = view.int("likeCount")
             ),
             authorVerified = isVerified(author),
-            facets = facets(record)
+            facets = facets(record),
+            sensitive = moderation.sensitive,
+            warned = moderation.warned,
+            signedInOnly = moderation.signedInOnly
         )
     }
 
@@ -242,11 +259,18 @@ internal object BskyParser {
         val uri = holder.text("uri") ?: return null
         val author = holder.obj("author") ?: return null
         val handle = author.text("handle") ?: return null
+        val moderation = decideQuotedPost(holder)
+        // A quoted post labelled, or of an author labelled or asking for signed-in readers: nothing of it is kept, not
+        // its name, text or address, and the card draws "Hidden post" in its place.
+        if (moderation.sensitive || moderation.signedInOnly) {
+            return QuotedPost(handle = "", name = "", text = "", permalink = "", sensitive = true)
+        }
         return QuotedPost(
             handle = handle,
             name = author.text("displayName")?.takeIf { it.isNotBlank() } ?: handle,
             text = holder.obj("value")?.text("text").orEmpty(),
-            permalink = BskyLink.webUrl(uri) ?: uri
+            permalink = BskyLink.webUrl(uri) ?: uri,
+            warned = moderation.warned
         )
     }
 
@@ -317,6 +341,235 @@ internal object BskyParser {
 
     // Discard negative-length facets. Zero-length facets are valid.
     private fun facetFilter(facet: Facet) = facet.index.byteStart <= facet.index.byteEnd
+
+    /**
+     * com.atproto.label.defs#label as the parser keeps it: who set it ([src]), what it is on ([uri]), its value, and
+     * whether it withdraws one.
+     */
+    internal class Label(val src: String, val uri: String, val `val`: String, val neg: Boolean)
+
+    /** What a decision is told about the reader: social-app's DEFAULT_LOGGED_OUT_PREFERENCES for a reader with no account. */
+    internal class ModerationPrefs(val adultContentEnabled: Boolean, val labels: Map<String, String>)
+
+    internal class ModerationOpts(val userDid: String?, val prefs: ModerationPrefs)
+
+    /**
+     * What the labels on one subject (a post, its author, a quoted post, a profile) mean for a reader without an
+     * account, as Bluesky's ModerationDecision.addLabel decides it. A label that leads to hide makes the subject
+     * [sensitive], to warn [warned]; an 'unauthed' label (!no-unauthenticated), hidden for a reader without an account,
+     * is kept apart as [signedInOnly] so the account's page can say why.
+     */
+    // Ported from https://github.com/bluesky-social/atproto/blob/main/packages/api/src/moderation/decision.ts#addLabel
+    // (with setDid, the decision's did that tells a self-label).
+    // not ported: the labeler lookup (opts.prefs.labelers, labeler.labels): a reader has no labeler subscriptions, and
+    // every label the AppView serves counts, whoever its source, which is stricter than Bluesky's own app
+    // not ported: CUSTOM_LABEL_VALUE_RE and opts.labelDefs (a labeler's own values need its definitions, read nowhere:
+    // ignored as labels not understood), priority, the causes and their ModerationCause (only hide or warn is kept),
+    // measureModerationBehaviorSeverity (it sets priority only), target (the whole post or account is hidden or
+    // covered, whatever the target), setIsMe (no account, no "me"), ui, merge, downgrade and the other add methods
+    // (addHidden, addMuted, addMutedWord, addBlocking and the rest: muted words fold a post in FoldedPost, a reader
+    // has no hidden posts, blocks or mutes)
+    // not ported: the label's exp (a label kept after its expiry hides more, never less, and the parser stays pure)
+    internal class ModerationDecision {
+        var did = ""
+            private set
+        var sensitive = false
+            private set
+        var warned = false
+            private set
+        var signedInOnly = false
+            private set
+
+        fun setDid(did: String) {
+            this.did = did
+        }
+
+        fun addLabel(target: String, label: Label, opts: ModerationOpts) {
+            // A negation withdraws the label (com.atproto.label.defs#label, neg): it does not count.
+            if (label.neg) return
+            // look up the label definition
+            val labelDef = LABELS[label.`val`]
+            if (labelDef == null) {
+                // ignore labels we don't understand
+                return
+            }
+
+            // look up the label preference
+            val isSelf = label.src == this.did
+            if (isSelf && labelDef.flags.contains("no-self")) {
+                return // skip self-labels that aren't supported
+            }
+
+            // establish the label preference for interpretation
+            var labelPref = labelDef.defaultSetting ?: "ignore"
+            if (!labelDef.configurable) {
+                labelPref = labelDef.defaultSetting ?: "hide"
+            } else if (labelDef.flags.contains("adult") && !opts.prefs.adultContentEnabled) {
+                labelPref = "hide"
+            } else if (opts.prefs.labels[labelDef.identifier] != null) {
+                labelPref = opts.prefs.labels.getValue(labelDef.identifier)
+            }
+
+            // ignore labels the user has asked to ignore
+            if (labelPref == "ignore") {
+                return
+            }
+
+            // ignore 'unauthed' labels when the user is authed
+            if (labelDef.flags.contains("unauthed") && opts.userDid != null) {
+                return
+            }
+
+            when {
+                labelDef.flags.contains("unauthed") -> signedInOnly = true
+                labelPref == "hide" -> sensitive = true
+                labelPref == "warn" -> warned = true
+            }
+        }
+    }
+
+    /** One entry of labels.json: a label value Bluesky defines, how a client treats it, and its old names. */
+    internal data class InterpretedLabelValueDefinition(
+        val identifier: String,
+        val configurable: Boolean,
+        val defaultSetting: String?,
+        val flags: List<String>,
+        val severity: String,
+        val blurs: String,
+        val alias: List<String> = emptyList()
+    )
+
+    /** labels.json's entries, as https://github.com/bluesky-social/atproto/blob/main/packages/api/definitions/labels.json declares them. */
+    private val labelsDef = listOf(
+        InterpretedLabelValueDefinition(identifier = "!hide", configurable = false, defaultSetting = "hide", flags = listOf("no-override", "no-self"), severity = "alert", blurs = "content"),
+        InterpretedLabelValueDefinition(identifier = "!warn", configurable = false, defaultSetting = "warn", flags = listOf("no-self"), severity = "none", blurs = "content"),
+        InterpretedLabelValueDefinition(identifier = "!no-unauthenticated", configurable = false, defaultSetting = "hide", flags = listOf("no-override", "unauthed"), severity = "none", blurs = "content"),
+        InterpretedLabelValueDefinition(identifier = "porn", configurable = true, defaultSetting = "hide", flags = listOf("adult"), severity = "none", blurs = "media"),
+        InterpretedLabelValueDefinition(identifier = "sexual", configurable = true, defaultSetting = "warn", flags = listOf("adult"), severity = "none", blurs = "media"),
+        InterpretedLabelValueDefinition(identifier = "nudity", configurable = true, defaultSetting = "ignore", flags = emptyList(), severity = "none", blurs = "media"),
+        InterpretedLabelValueDefinition(identifier = "graphic-media", configurable = true, defaultSetting = "warn", flags = listOf("adult"), severity = "none", blurs = "media", alias = listOf("gore"))
+    )
+
+    /**
+     * The label values by identifier, each alias under its own name with the same definition: what labels.js generates
+     * into LABELS, here at class load.
+     */
+    // Ported from https://github.com/bluesky-social/atproto/blob/main/packages/api/scripts/code/labels.js#gen
+    // not ported: labels (it writes the generated file), prettier and the comment of a deprecated alias (no file is
+    // written), KnownLabelValue (a type), behaviors and locales (each label hides or covers the whole subject here, and
+    // Yiḍ names a label nowhere)
+    internal val LABELS: Map<String, InterpretedLabelValueDefinition> = run {
+        val knownValues = LinkedHashSet<String>()
+        val flattenedLabelDefs = mutableListOf<Pair<String, InterpretedLabelValueDefinition>>()
+        for (label in labelsDef) {
+            val aliases = label.alias
+            knownValues.add(label.identifier)
+            flattenedLabelDefs.add(label.identifier to label.copy(alias = emptyList()))
+            for (alias in aliases) {
+                knownValues.add(alias)
+                flattenedLabelDefs.add(alias to label.copy(identifier = alias, alias = emptyList()))
+            }
+        }
+        flattenedLabelDefs.toMap()
+    }
+
+    /** labels.js's DEFAULT_LABEL_SETTINGS: each configurable label's default. */
+    private val DEFAULT_LABEL_SETTINGS: Map<String, String?> =
+        labelsDef.filter { label -> label.configurable }.associate { label -> label.identifier to label.defaultSetting }
+
+    /**
+     * social-app's DEFAULT_LOGGED_OUT_LABEL_PREFERENCES (src/state/queries/preferences/const.ts): every key of
+     * DEFAULT_LABEL_SETTINGS on hide, nudity included. A reader of Yiḍ has no account, so these are its preferences.
+     */
+    private val DEFAULT_LOGGED_OUT_LABEL_PREFERENCES: Map<String, String> = DEFAULT_LABEL_SETTINGS.mapValues { "hide" }
+
+    /** social-app's DEFAULT_LOGGED_OUT_PREFERENCES moderationPrefs: adult content off, no viewer. */
+    private val LOGGED_OUT_OPTS = ModerationOpts(
+        userDid = null,
+        prefs = ModerationPrefs(adultContentEnabled = false, labels = DEFAULT_LOGGED_OUT_LABEL_PREFERENCES)
+    )
+
+    /**
+     * A post's labels and its author's, as one decision: the post (a postView) is [Post.sensitive], [Post.warned] or
+     * [Post.signedInOnly] from it. Its quote is decided apart (decideQuotedPost), so a quote of a labelled post hides the
+     * quote alone, as decidePost downgrades decideEmbed.
+     */
+    // Ported from https://github.com/bluesky-social/atproto/blob/main/packages/api/src/moderation/subjects/post.ts#decidePost
+    // (with decideSubject, and decideQuotedPost for a quote: viewRecord's labels, its value's own labels and its author).
+    // not ported: ModerationDecision.merge (one subject and its author fill one decision), decideEmbed's downgrade (the
+    // quote is its own [QuotedPost.sensitive]), decideBlockedQuotedPost (a blocked quote is no viewRecord and is not
+    // drawn), checkHiddenPost and matchAllMuteWords (no hidden posts without an account, muted words fold a post in
+    // FoldedPost), setIsMe
+    internal fun decidePost(subject: JsonObject, opts: ModerationOpts = LOGGED_OUT_OPTS): ModerationDecision =
+        decideAccount(subject.obj("author"), decideSubject(subject, opts), opts)
+
+    private fun decideSubject(subject: JsonObject, opts: ModerationOpts): ModerationDecision {
+        val acc = ModerationDecision()
+        val did = subject.obj("author")?.text("did").orEmpty()
+        acc.setDid(did)
+        val labels = labelsOf(subject) + selfLabelsOf(subject.obj("record"), did, subject.text("uri").orEmpty())
+        for (label in labels) {
+            acc.addLabel("content", label, opts)
+        }
+        return acc
+    }
+
+    /** A quoted post (embed.record#viewRecord): its labels, its record's own (under value) and its author's. */
+    internal fun decideQuotedPost(subject: JsonObject, opts: ModerationOpts = LOGGED_OUT_OPTS): ModerationDecision {
+        val acc = ModerationDecision()
+        val did = subject.obj("author")?.text("did").orEmpty()
+        acc.setDid(did)
+        val labels = labelsOf(subject) + selfLabelsOf(subject.obj("value"), did, subject.text("uri").orEmpty())
+        for (label in labels) {
+            acc.addLabel("content", label, opts)
+        }
+        return decideAccount(subject.obj("author"), acc, opts)
+    }
+
+    /**
+     * An account's labels as one decision: getProfile, searchActors, a post's author or a quoted post's author. Its
+     * account labels and its profile labels both count, as decidePost merges decideAccount and decideProfile.
+     */
+    // Ported from https://github.com/bluesky-social/atproto/blob/main/packages/api/src/moderation/subjects/account.ts#decideAccount
+    // (with filterAccountLabels, and decideProfile's filterProfileLabels from subjects/profile.ts, added to the same
+    // decision: one subject, one did, so their merge is one list of labels).
+    // not ported: setIsMe, the viewer's muted, mutedByList, blocking, blockingByList and blockedBy (a reader has no
+    // account, the AppView sends no viewer state)
+    internal fun decideAccount(subject: JsonObject?, acc: ModerationDecision = ModerationDecision(), opts: ModerationOpts = LOGGED_OUT_OPTS): ModerationDecision {
+        if (subject == null) return acc
+        subject.text("did")?.let(acc::setDid)
+        for (label in filterAccountLabels(labelsOf(subject)) + filterProfileLabels(labelsOf(subject))) {
+            acc.addLabel("account", label, opts)
+        }
+        return acc
+    }
+
+    private fun filterAccountLabels(labels: List<Label>): List<Label> =
+        labels.filter { label -> !label.uri.endsWith("/app.bsky.actor.profile/self") || label.`val` == "!no-unauthenticated" }
+
+    private fun filterProfileLabels(labels: List<Label>): List<Label> =
+        labels.filter { label -> label.uri.endsWith("/app.bsky.actor.profile/self") }
+
+    /** A view's labels[], each com.atproto.label.defs#label; one without src, uri or val is left out. */
+    private fun labelsOf(view: JsonObject): List<Label> = view.array("labels").mapNotNull { element ->
+        val label = element as? JsonObject ?: return@mapNotNull null
+        Label(
+            src = label.text("src") ?: return@mapNotNull null,
+            uri = label.text("uri") ?: return@mapNotNull null,
+            `val` = label.text("val") ?: return@mapNotNull null,
+            neg = (label["neg"] as? JsonPrimitive)?.content == "true"
+        )
+    }
+
+    /**
+     * A record's own labels (com.atproto.label.defs#selfLabels, values[] of {val}): set by its author, on the record
+     * itself, so their src is the author and their uri the record's.
+     */
+    private fun selfLabelsOf(record: JsonObject?, did: String, uri: String): List<Label> =
+        record?.obj("labels")?.array("values").orEmpty().mapNotNull { element ->
+            val value = (element as? JsonObject)?.text("val") ?: return@mapNotNull null
+            Label(src = did, uri = uri, `val` = value, neg = false)
+        }
 
     private fun obj(text: String): JsonObject? = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
     private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject

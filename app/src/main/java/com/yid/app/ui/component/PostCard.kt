@@ -1,6 +1,13 @@
 package com.yid.app.ui.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import com.yid.app.ui.theme.innerZone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,8 +88,12 @@ fun PostCard(
     // two things without needing a line drawn between them.
     val shape = ShapeDefaults.ExtraLarge
     val tap = rememberHaptics()
-    // A tap opens the post, a long press the suite's long press menu, see PostActions.
-    val actions = rememberPostActions(post, onDownload)
+    // A !warn post's media and link card wait under ContentHider's pane until Show, per post for as long as the
+    // screen lives (Frontr's PostCard keeps its spoiler's override the same way).
+    var override by rememberSaveable(post.id) { mutableStateOf(false) }
+    // A tap opens the post, a long press the suite's long press menu, see PostActions. Until Show, the menu has no
+    // Save media: nothing of a covered post's media is asked for.
+    val actions = rememberPostActions(if (post.warned && !override) post.copy(media = emptyList()) else post, onDownload)
     // The zone is drawn twice, as SMS's ThreadScreen.kt draws its bubble (https://github.com/213YaZ786/SMS/blob/main/app/src/main/java/com/yaz/sms/feature/thread/ThreadScreen.kt#Bubble):
     // in place, and again as the held copy without click handlers. [outer] places it, [clicks] is what the column answers to.
     // The copy flies no avatar to the opened post (one shared key, one element) and plays no film of its own.
@@ -145,12 +156,21 @@ fun PostCard(
                 Text(body, style = MaterialTheme.typography.bodyLarge)
             }
 
-            if (post.media.isNotEmpty()) {
-                MediaBlock(post = post, onDownload = onDownload, onOpen = onOpenMedia)
-            }
+            // A !warn post keeps its text; its media and link card wait under one pane until Show. Not composed
+            // before the tap, so nothing of them is requested.
+            ContentHider(
+                modui = if (post.warned && (post.media.isNotEmpty() || post.card != null)) ModerationUI(listOf("Sensitive")) else null,
+                override = override,
+                setOverride = { override = it },
+                testID = if (copy) null else "sensitive-${post.id}"
+            ) {
+                if (post.media.isNotEmpty()) {
+                    MediaBlock(post = post, onDownload = onDownload, onOpen = onOpenMedia)
+                }
 
-            post.card?.let { card ->
-                LinkCardBlock(card = card, onClick = { card.url?.let(onOpenLink) })
+                post.card?.let { card ->
+                    LinkCardBlock(card = card, onClick = { card.url?.let(onOpenLink) })
+                }
             }
 
             post.quoted?.let { quote ->
@@ -158,7 +178,8 @@ fun PostCard(
                     handle = quote.handle,
                     name = quote.name,
                     text = quote.text,
-                    onClick = { onOpenLink(quote.permalink) }
+                    onClick = { onOpenLink(quote.permalink) },
+                    hidden = quote.sensitive
                 )
             }
 
@@ -178,6 +199,92 @@ fun PostCard(
         )
         PostActionsOverlay(actions) {
             CompositionLocalProvider(LocalInlinePlaying provides null) { zone(Modifier.fillMaxWidth(), Modifier, true) }
+        }
+    }
+}
+
+// Ported from https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider
+// ContentHider draws its children as they are when modui has no blur, else ContentHiderActive: a Button naming the
+// blur with Show, the children only once overridden, faded in (Animated.View entering FadeIn). Yiḍ's one blur is
+// Bluesky's !warn label, named "Sensitive". The override is the caller's (PostCard and PostBody keep it per post id with
+// rememberSaveable, so the long press's copy of a card shows what the card shows and the pane stays open for the
+// screen's life), and the children of an active hider are composed only once overridden, so nothing of them is
+// requested before.
+// The pane is drawn as https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/EmptyZone.kt#EmptyZone
+// draws its centred column (a title in the theme's colour over the kit's BoldButton), on the held media's ground of
+// MediaBlock (surfaceContainerHigh, clipped, the whole pane a tap), as Frontr's PostCard ContentHider.
+// not ported: EmptyZone's icon, its message and its widthIn (the pane is the card's width), PostCard.kt#MediaBlock
+// itself (only its held pane's ground and tap are taken)
+// not ported: ignoreMute and isJustAMute (muted words fold a post in FoldedPost), useLabelInfo, useGlobalLabelStrings,
+// ADULT_CONTENT_LABELS and the label definitions behind labelName (one blur, named by modui), ModerationDetailsDialog,
+// its control and the "Learn more" Button (no labeler to explain), gtMobile's wider padding (the card sets the width),
+// the Hide toggle once shown (the pane gives way to the content). noOverride is kept and never set: what Bluesky hides
+// never reaches a card (FeedRepository.leaveOutSensitive).
+/** What a hider is told, as Bluesky's ModerationUI: the names of its blurs ("Sensitive"), and noOverride. */
+internal class ModerationUI(val blurs: List<String>, val noOverride: Boolean = false)
+
+@Composable
+internal fun ContentHider(
+    modui: ModerationUI?,
+    override: Boolean,
+    setOverride: (Boolean) -> Unit,
+    testID: String? = null,
+    style: Modifier = Modifier,
+    childContainerStyle: Arrangement.Vertical = Arrangement.spacedBy(8.dp),
+    children: @Composable () -> Unit
+) {
+    val blur = modui?.blurs?.firstOrNull()
+    if (blur == null) {
+        children()
+        return
+    }
+    ContentHiderActive(testID, modui, style, childContainerStyle, override, setOverride, children)
+}
+
+@Composable
+private fun ContentHiderActive(
+    testID: String?,
+    modui: ModerationUI,
+    style: Modifier,
+    childContainerStyle: Arrangement.Vertical,
+    override: Boolean,
+    setOverride: (Boolean) -> Unit,
+    children: @Composable () -> Unit
+) {
+    val t = MaterialTheme.colorScheme
+    val labelName = modui.blurs.first()
+    val onPress = { if (!modui.noOverride) setOverride(!override) }
+    if (override) {
+        // Animated.View entering FadeIn, on the theme's expressive effects spring as FeedScreen's footer.
+        val entering = remember { MutableTransitionState(false).apply { targetState = true } }
+        AnimatedVisibility(visibleState = entering, enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()), modifier = style) {
+            Column(verticalArrangement = childContainerStyle) { children() }
+        }
+        return
+    }
+    // The whole pane is the Button, as Bluesky's, centred; its Show is the kit's BoldButton. Nothing under it is drawn.
+    Column(
+        modifier = style
+            .then(if (testID != null) Modifier.testTag(testID) else Modifier)
+            .fillMaxWidth()
+            .clip(ShapeDefaults.Large)
+            .background(t.surfaceContainerHigh)
+            .clickable(onClickLabel = "Show", role = Role.Button, onClick = onPress)
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            labelName,
+            style = MaterialTheme.typography.titleMedium,
+            color = t.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.clearAndSetSemantics { contentDescription = "$labelName, hidden" }
+        )
+        if (!modui.noOverride) {
+            BoldButton(onClick = onPress, modifier = Modifier.semantics { contentDescription = "Show" }) {
+                Text("Show", modifier = Modifier.clearAndSetSemantics { })
+            }
         }
     }
 }
@@ -418,8 +525,21 @@ internal fun QuoteBlock(
     handle: String,
     name: String,
     text: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    /** The quoted post is labelled ([com.yid.app.core.model.QuotedPost.sensitive]): its place says so, nothing else. */
+    hidden: Boolean = false
 ) {
+    if (hidden) {
+        // No zone: nothing here is tapped. One line where the quote would be, in the card's quiet colour.
+        Text(
+            "Hidden post",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+        )
+        return
+    }
     val tap = rememberHaptics()
     Surface(
         onClick = { tap.tick(); onClick() },

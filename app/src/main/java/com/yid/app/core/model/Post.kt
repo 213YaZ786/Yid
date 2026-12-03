@@ -34,8 +34,21 @@ data class Post(
      */
     val authorVerified: Boolean = false,
     /** The facets of [text], see [Facet]. A default, so a cache written before this field still reads. */
-    val facets: List<Facet> = emptyList()
+    val facets: List<Facet> = emptyList(),
+    /**
+     * Bluesky labels the post or its author porn, sexual, nudity, graphic-media (gore) or !hide (BskyParser's
+     * ModerationDecision): Yiḍ never shows it, FeedRepository leaves it out where it enters and FeedCache where it is
+     * stored. False by default, so a post stored before labels were read still decodes.
+     */
+    val sensitive: Boolean = false,
+    /** Labelled !warn: its text shows, its media and link card wait under PostCard's ContentHider until Show. */
+    val warned: Boolean = false,
+    /** Its author asks to be read only by signed-in readers (!no-unauthenticated): left out as [sensitive] is. */
+    val signedInOnly: Boolean = false
 ) {
+    /** Never drawn, fetched, saved or announced: what Bluesky's signed-out reader would not see at all. */
+    val neverShown: Boolean get() = sensitive || signedInOnly
+
     /**
      * The same post seen again. The stored post keeps its identity, which
      * includes how it reached the feed (a repost, a pin), and takes the newer
@@ -51,7 +64,11 @@ data class Post(
             card = fresh.card ?: card,
             authorVerified = fresh.authorVerified,
             facets = facets.ifEmpty { fresh.facets },
-            stats = stats?.let { old -> fresh.stats?.let(old::mergedWith) ?: old } ?: fresh.stats
+            stats = stats?.let { old -> fresh.stats?.let(old::mergedWith) ?: old } ?: fresh.stats,
+            // A label Bluesky adds later is kept: a post stored before it was labelled takes it from the fresh read.
+            sensitive = sensitive || fresh.sensitive,
+            warned = warned || fresh.warned,
+            signedInOnly = signedInOnly || fresh.signedInOnly
         )
         return if (merged == this) this else merged
     }
@@ -106,7 +123,14 @@ data class QuotedPost(
     val handle: String,
     val name: String,
     val text: String,
-    val permalink: String
+    val permalink: String,
+    /**
+     * The quoted post or its author is labelled as [Post.sensitive] says, or asks for signed-in readers: the parser
+     * keeps none of its text, name or address and the card draws "Hidden post" in its place.
+     */
+    val sensitive: Boolean = false,
+    /** The quoted post is labelled !warn. */
+    val warned: Boolean = false
 )
 
 /** A link preview, as the author's app attached it to the post. */
@@ -152,8 +176,21 @@ data class Feed(
     val joined: String? = null,
     val stats: ProfileStats? = null,
     /** The account's verification state from getProfile; null when no profile was read. */
-    val verified: Boolean? = null
-)
+    val verified: Boolean? = null,
+    /** The account is labelled as [Post.sensitive] says: Yiḍ shows none of it and it cannot be followed. */
+    val sensitive: Boolean = false,
+    /** The account asks to be read only by signed-in readers (!no-unauthenticated): shown and followed as [sensitive]. */
+    val signedInOnly: Boolean = false,
+    /**
+     * Ids of posts this read found labelled and left out (FeedRepository): FeedCache.append drops a copy stored before
+     * the label was read. Never written to disk.
+     */
+    @kotlinx.serialization.Transient
+    val leftOut: Set<String> = emptySet()
+) {
+    /** Nothing of the account is shown, see [sensitive] and [signedInOnly]. */
+    val neverShown: Boolean get() = sensitive || signedInOnly
+}
 
 /** The numbers on a profile card. Any may be missing. */
 @Serializable
@@ -177,5 +214,9 @@ data class Conversation(
     val main: Post?,
     val continuation: List<Post>,
     val replies: List<List<Post>>,
-    val host: String
+    val host: String,
+    /** The post or its author is labelled sensitive: FeedRepository empties the conversation and the page says so alone. */
+    val sensitive: Boolean = false,
+    /** Its author asks for signed-in readers: emptied as [sensitive] is. */
+    val signedInOnly: Boolean = false
 )

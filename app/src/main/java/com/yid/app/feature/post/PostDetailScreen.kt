@@ -68,6 +68,10 @@ import com.yid.app.feature.media.MediaViewer
 import com.yid.app.feature.settings.SettingsIcons
 import com.yid.app.ui.component.Avatar
 import com.yid.app.ui.component.ContextLine
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.yid.app.ui.component.ContentHider
+import com.yid.app.ui.component.EmptyZone
+import com.yid.app.ui.component.ModerationUI
 import com.yid.app.ui.component.LinkCardBlock
 import com.yid.app.ui.component.MediaBlock
 import com.yid.app.ui.component.QuoteBlock
@@ -112,6 +116,9 @@ fun PostDetailScreen(
     val listState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
         when {
+            // Labelled by Bluesky: one centred line, as the page's other failed states, and nothing else (no Try
+            // again, no Open on Bluesky). FeedRepository.loadConversation kept nothing of the post.
+            state.sensitive || state.signedInOnly -> SensitivePost(signedInOnly = state.signedInOnly, modifier = Modifier.fillMaxSize())
             post != null -> PostPage(
                 listState = listState,
                 post = post,
@@ -137,6 +144,21 @@ fun PostDetailScreen(
             else -> LoadingMark(Modifier.align(Alignment.Center), size = 96.dp)
         }
     }
+}
+
+// Ported from https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider
+// (a blur with noOverride: its label alone, no Show), as Frontr's SensitivePost. Drawn on the kit's EmptyZone, as the
+// screens' empty states. An author asking for signed-in readers names that instead.
+// not ported: ContentHiderActive's pane and override, labelName, ModerationDetailsDialog and its "Learn more"
+// (nothing to explain or open), ignoreMute and isJustAMute (muted words fold a post in FoldedPost)
+/** What a post Bluesky labels sensitive shows when opened by a link: one centred line, nothing else. */
+@Composable
+internal fun SensitivePost(signedInOnly: Boolean = false, modifier: Modifier = Modifier) {
+    EmptyZone(
+        title = if (signedInOnly) "This account asks readers to sign in" else "This post is marked sensitive",
+        message = "",
+        modifier = modifier
+    )
 }
 
 /**
@@ -423,16 +445,27 @@ private fun PostBody(
             }
         }
 
-        if (post.media.isNotEmpty()) {
-            MediaBlock(
-                post = post,
-                onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
-                onOpen = onOpenMedia
-            )
-        }
+        // A !warn post's media and link card under PostCard's ContentHider pane until Show, per post for the screen's
+        // life; not composed before, so not requested.
+        var override by rememberSaveable(post.id) { mutableStateOf(false) }
+        ContentHider(
+            modui = if (post.warned && (post.media.isNotEmpty() || post.card != null)) ModerationUI(listOf("Sensitive")) else null,
+            override = override,
+            setOverride = { override = it },
+            testID = "sensitive-${post.id}",
+            childContainerStyle = Arrangement.spacedBy(12.dp)
+        ) {
+            if (post.media.isNotEmpty()) {
+                MediaBlock(
+                    post = post,
+                    onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
+                    onOpen = onOpenMedia
+                )
+            }
 
-        post.card?.let { card ->
-            LinkCardBlock(card = card, onClick = { card.url?.let(uriHandler::openUri) })
+            post.card?.let { card ->
+                LinkCardBlock(card = card, onClick = { card.url?.let(uriHandler::openUri) })
+            }
         }
 
         post.quoted?.let { quote ->
@@ -440,7 +473,8 @@ private fun PostBody(
                 handle = quote.handle,
                 name = quote.name,
                 text = quote.text,
-                onClick = { uriHandler.openUri(quote.permalink) }
+                onClick = { uriHandler.openUri(quote.permalink) },
+                hidden = quote.sensitive
             )
         }
 

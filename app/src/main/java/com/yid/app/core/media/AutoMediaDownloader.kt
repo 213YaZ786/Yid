@@ -152,7 +152,9 @@ class AutoMediaDownloader(
          * to tell why short of switching the option off and on again.
          */
         internal fun selectFresh(posts: List<Post>, since: Long, max: Int): List<Post> {
-            val candidates = posts.filter { !it.isPinned && it.media.isNotEmpty() }
+            // A !warn post's media waits for the reader's Show, a labelled post's is never fetched (FeedRepository
+            // leaves it out before it gets here; this is the downloader's own guard).
+            val candidates = posts.filter { !it.isPinned && it.media.isNotEmpty() && !it.warned && !it.neverShown }
             val newest = candidates.maxOfOrNull { it.publishedAtMillis } ?: return emptyList()
             if (since == 0L || since > newest) {
                 return candidates.sortedByDescending { it.publishedAtMillis }

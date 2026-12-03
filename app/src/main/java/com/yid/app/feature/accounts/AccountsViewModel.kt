@@ -28,7 +28,11 @@ data class AccountRow(
     val name: String?,
     val avatarUrl: String?,
     val lastPostMillis: Long?,
-    val folder: String = FollowedAccount.MAIN
+    val folder: String = FollowedAccount.MAIN,
+    /** Bluesky labels it: none of its posts is shown, its row says so. */
+    val sensitive: Boolean = false,
+    /** It asks for signed-in readers: none of its posts is shown, its row says so. */
+    val signedInOnly: Boolean = false
 )
 
 /**
@@ -69,7 +73,13 @@ class AccountsViewModel(
         }
     }
 
-    private data class Summary(val name: String?, val avatarUrl: String?, val lastPostMillis: Long?)
+    private data class Summary(
+        val name: String?,
+        val avatarUrl: String?,
+        val lastPostMillis: Long?,
+        val sensitive: Boolean = false,
+        val signedInOnly: Boolean = false
+    )
 
     private val summaries = MutableStateFlow<Map<String, Summary>>(emptyMap())
 
@@ -82,7 +92,9 @@ class AccountsViewModel(
                 name = summary?.name ?: account.displayName,
                 avatarUrl = summary?.avatarUrl,
                 lastPostMillis = summary?.lastPostMillis,
-                folder = account.folder
+                folder = account.folder,
+                sensitive = summary?.sensitive == true,
+                signedInOnly = summary?.signedInOnly == true
             )
         }.sortedBy { (it.name ?: it.handle).lowercase() }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -101,7 +113,9 @@ class AccountsViewModel(
                     avatarUrl = feed?.avatarUrl,
                     lastPostMillis = feed?.posts
                         ?.maxOfOrNull { it.publishedAtMillis }
-                        ?.takeIf { it > 0L }
+                        ?.takeIf { it > 0L },
+                    sensitive = feed?.sensitive == true,
+                    signedInOnly = feed?.sensitive != true && feed?.signedInOnly == true
                 )
             }
         }
@@ -111,7 +125,15 @@ class AccountsViewModel(
         store.accounts.value.any { it.handle.equals(handle, ignoreCase = true) }
 
     fun follow(handle: String) {
-        store.add(handle)
+        // An account Bluesky labels, or one asking for signed-in readers, is never followed, even by a stray call: the
+        // people search's labels, else a profile read before (FeedCache keeps the mark), as Frontr's follow refuses a
+        // community its cache marks sensitive.
+        viewModelScope.launch {
+            val actor = _people.value.firstOrNull { it.handle.equals(handle, ignoreCase = true) }
+            if (actor?.sensitive == true || actor?.signedInOnly == true) return@launch
+            if (cache.read(handle)?.neverShown == true) return@launch
+            store.add(handle)
+        }
     }
 
     /** Every folder, Main first. */
