@@ -126,6 +126,32 @@ class PostPageStatesScreenshotTest : ScreenshotBase() {
         captureEdge("post_page_thread") { Page(thread) }
     }
 
+    // Point 55: a post written in Arabic on its page, its text laid out from the right on the page's width by its first
+    // strong letter, its name read from the right and "@noura.example.net" whole; under it this class's Arabic reply,
+    // Ben's Latin one from the left, and a short Arabic reply whose author has no name ("@omar.example.com" its first
+    // line), which sits on the right. This class's post() and Page reused, as withThread draws them.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+    // As Frontr's PostPageScreenshotTest arabicComments and arabicCommentsEdge (its point 85).
+    private val arabicMain = post(
+        "armain", "noura.example.net", "نورة الحسيني",
+        "افتتاح مكتبة جديدة في وسط المدينة. تفتح المكتبة أبوابها يوم السبت، مع قاعة للقراءة مفتوحة للجميع.", 3,
+        PostStats(replies = 3, reposts = 4, quotes = 1, likes = 640)
+    )
+
+    private val arabicThread = ThreadState.Ready(
+        Conversation(
+            emptyList(), arabicMain, emptyList(),
+            listOf(listOf(arabic, ben), listOf(post("arshort", "omar.example.com", "", "شكرا.", 1))),
+            "public.api.bsky.app"
+        )
+    )
+
+    @Test
+    fun arabicPost() {
+        capture("post_page_arabic") { Page(arabicThread, arabicMain) }
+        captureEdge("post_page_arabic") { Page(arabicThread, arabicMain) }
+    }
+
     @Test
     fun loading() = held {
         capture("post_page_loading") { Page(ThreadState.Loading) }

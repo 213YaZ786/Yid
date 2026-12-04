@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import com.yid.app.ui.theme.innerZone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -168,7 +169,19 @@ fun PostCard(
                 // icon load through Glide (the card's Avatar draws the author's face already), getItem and
                 // currentPosition (a list row)
                 val readPostTitleColor = if (read) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified
-                Text(body, color = readPostTitleColor, style = MaterialTheme.typography.bodyLarge)
+                // The text's first strong letter sets its direction (point 55, MTGA's 80, Frontr's 85), as a TextView's
+                // firstStrong does: https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+                // Unspecified resolves to the layout's direction (TextStyle.kt resolveTextDirection), so an Arabic post
+                // read as a Latin line. The whole width lets the paragraph's Start put a short Arabic line on the right.
+                // A reply on the post page is this card, so its text does the same.
+                // not ported: Ltr, Rtl, ContentOrLtr, ContentOrRtl, Unspecified, valueOf, isSpecified, takeOrElse (the
+                // app needs Content only; Compose resolves the rest itself)
+                Text(
+                    body,
+                    color = readPostTitleColor,
+                    style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             // A !warn post keeps its text; its media and link card wait under one pane until Show. Not composed
@@ -358,9 +371,11 @@ private fun NameRow(post: Post, unread: Boolean, modifier: Modifier = Modifier) 
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Bluesky's PostMeta.tsx: author.displayName || author.handle.
+            // A name from the network takes its own direction (point 55, TextDirection.kt#Content as the body), and
+            // "@handle" in its place stays whole in a right-to-left layout.
             Text(
                 post.authorName.ifBlank { "@${post.authorHandle}" },
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -388,9 +403,11 @@ private fun NameRow(post: Post, unread: Boolean, modifier: Modifier = Modifier) 
                     softWrap = false
                 )
             } else {
+                // The handle takes its own direction (point 55, TextDirection.kt#Content): its first strong letter is
+                // the handle's, so it reads "@name" in a right-to-left layout too, never "name@".
                 Text(
                     "@${post.authorHandle}",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -586,11 +603,13 @@ internal fun QuoteBlock(
                 overflow = TextOverflow.Ellipsis
             )
             if (text.isNotBlank()) {
+                // The quoted text takes its own direction on the quote's width (point 55, TextDirection.kt#Content).
                 Text(
                     text,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                     maxLines = 6,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
@@ -654,19 +673,22 @@ private fun LinkCardText(card: LinkCard, modifier: Modifier) {
                 overflow = TextOverflow.Ellipsis
             )
         }
+        // The page's title and text take their own direction on the card's width (point 55, TextDirection.kt#Content).
         Text(
             card.title,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
         card.description?.takeIf { it.isNotBlank() }?.let {
             Text(
                 it,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }

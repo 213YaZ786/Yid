@@ -56,6 +56,7 @@ import com.yid.app.R
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -417,16 +418,21 @@ private fun PostBody(
             ) {
                 Avatar(url = post.avatarUrl, name = post.authorName, size = 48.dp, sharedKey = post.id)
                 Column {
+                    // The name and the handle from the network take their own direction (point 55, as PostCard's
+                    // NameRow): "@name" stays whole in a right-to-left layout.
+                    // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+                    // not ported: Ltr, Rtl, ContentOrLtr, ContentOrRtl, Unspecified, valueOf, isSpecified, takeOrElse (the
+                    // app needs Content only; Compose resolves the rest itself)
                     Text(
                         post.authorName.ifBlank { "@${post.authorHandle}" },
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         "@${post.authorHandle}",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -440,10 +446,17 @@ private fun PostBody(
             val annotated = remember(post.id, post.text, post.links, post.facets, linkColor) {
                 linkify(post.text, post.links, linkColor, onOpenProfile, post.facets)
             }
+            // The text's first strong letter sets its direction, on the page's width (point 55, TextDirection.kt#Content),
+            // so a short Arabic post sits on the right. The replies are PostCards, which do the same.
             SelectionContainer {
                 Text(
                     annotated,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 27.sp)
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 27.sp,
+                        textDirection = TextDirection.Content
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }

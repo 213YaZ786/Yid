@@ -3,18 +3,24 @@ package com.yid.app.screenshot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yid.app.core.model.ByteSlice
 import com.yid.app.core.model.Facet
 import com.yid.app.core.model.FacetFeature
 import com.yid.app.core.model.Feed
+import com.yid.app.core.model.LinkCard
 import com.yid.app.core.model.MediaItem
 import com.yid.app.core.model.MediaType
 import com.yid.app.core.model.Post
+import com.yid.app.core.model.PostKind
 import com.yid.app.core.model.PostStats
 import com.yid.app.core.model.ProfileStats
+import com.yid.app.core.model.QuotedPost
 import com.yid.app.di.appModule
 import com.yid.app.feature.feed.ProfileHeader
 import com.yid.app.feature.media.SavedCell
@@ -193,6 +199,86 @@ class RealScreensScreenshotTest : ScreenshotBase() {
 
     @Test
     fun postCardEdge() = captureEdge("real_postcard_verified") { Card() }
+
+    // Point 55: a post written in Arabic (its text, link card and quote laid out from the right by their first strong
+    // letter, its name read from the right), the verified Latin post above from the left, and an Arabic reply whose
+    // author has no name, so "@omar.example.com" is its first line; then the same cards in a right-to-left layout (an
+    // Arabic phone), where every "@handle" stays whole. The edge pictures draw the two Arabic cards alone.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+    // As Frontr's PostCardScreenshotTest arabic and arabicRtl (its point 85), this class's tagged post reused.
+    private val arabicPost = Post(
+        id = "at://did:plc:noura/app.bsky.feed.post/3karab0001",
+        authorHandle = "noura.example.net",
+        authorName = "نورة الحسيني",
+        text = "افتتاح مكتبة جديدة في وسط المدينة. تفتح المكتبة أبوابها يوم السبت، مع قاعة للقراءة مفتوحة للجميع.",
+        publishedAtMillis = FIXED_NOW - 2 * 60 * 60 * 1000,
+        permalink = "https://bsky.app/profile/noura.example.net/post/3karab0001",
+        stats = PostStats(replies = 18, reposts = 4, quotes = 1, likes = 640),
+        card = LinkCard(
+            title = "مكتبة المدينة",
+            description = "مواعيد الافتتاح والقاعات.",
+            destination = "example.org",
+            imageUrl = null,
+            url = "https://example.org/library"
+        ),
+        quoted = QuotedPost(
+            handle = "layla.example.org",
+            name = "ليلى",
+            text = "شكرا على الخبر.",
+            permalink = "https://bsky.app/profile/layla.example.org/post/3karab0000"
+        )
+    )
+
+    private val arabicReply = Post(
+        id = "at://did:plc:omar/app.bsky.feed.post/3karab0002",
+        authorHandle = "omar.example.com",
+        authorName = "",
+        text = "شكرا.",
+        publishedAtMillis = FIXED_NOW - 60 * 60 * 1000,
+        permalink = "https://bsky.app/profile/omar.example.com/post/3karab0002",
+        kind = PostKind.REPLY,
+        relatedHandle = "noura.example.net",
+        stats = PostStats(likes = 12)
+    )
+
+    @androidx.compose.runtime.Composable
+    private fun ArabicCards(withLatin: Boolean = true) {
+        Column(Modifier.padding(horizontal = LocalReadableInset.current, vertical = 8.dp)) {
+            PostCard(post = arabicPost, onClick = {}, onOpenLink = {}, onDownload = {})
+            if (withLatin) PostCard(post = tagged, onClick = {}, onOpenLink = {}, onDownload = {})
+            PostCard(post = arabicReply, onClick = {}, onOpenLink = {}, onDownload = {})
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun RightToLeft(content: @androidx.compose.runtime.Composable () -> Unit) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { content() }
+    }
+
+    @Test
+    fun postCardArabic() {
+        capture("real_postcard_arabic") { ArabicCards() }
+        captureEdge("real_postcard_arabic") { ArabicCards(withLatin = false) }
+    }
+
+    @Test
+    fun postCardArabicRtl() {
+        capture("real_postcard_arabic_rtl") { RightToLeft { ArabicCards() } }
+        captureEdge("real_postcard_arabic_rtl") { RightToLeft { ArabicCards(withLatin = false) } }
+    }
+
+    // Point 55: a profile written in Arabic, its name and bio read from the right, its "@handle" whole; then in a
+    // right-to-left layout. This class's feed() and Header reused.
+    private val arabicProfile = feed(
+        "نورة الحسيني", "أمشي في الوادي نفسه كل أسبوع. ملاحظات وصور من الحافة.",
+        ProfileStats(posts = 412, following = 96, followers = 2300), "Joined March 2023", false, handle = "noura.example.net"
+    )
+
+    @Test
+    fun profileArabic() {
+        capture("real_profile_arabic") { Header(arabicProfile, "نورة الحسيني") }
+        capture("real_profile_arabic_rtl") { RightToLeft { Header(arabicProfile, "نورة الحسيني") } }
+    }
 
     private val grid = SavedMediaUiState(
         loading = false,

@@ -66,6 +66,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -188,6 +189,12 @@ internal fun ProfileHeader(
                     // https://github.com/bluesky-social/social-app/blob/main/src/screens/Profile/Header/DisplayName.tsx#ProfileHeaderDisplayName
                     // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/LineBreak.kt#Heading
                     val verified = feed?.verified == true
+                    // The name, the handle and the bio come from the network: their first strong letter sets their
+                    // direction (point 55, MTGA's 80), "@name" stays whole in a right-to-left layout, and the bio takes
+                    // the page's width so a short Arabic one sits on the right.
+                    // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+                    // not ported: Ltr, Rtl, ContentOrLtr, ContentOrRtl, Unspecified, valueOf, isSpecified, takeOrElse (the
+                    // app needs Content only; Compose resolves the rest itself)
                     Text(
                         buildAnnotatedString {
                             append(name ?: "@$handle")
@@ -196,7 +203,11 @@ internal fun ProfileHeader(
                                 appendInlineContent("verified", "Verified")
                             }
                         },
-                        style = MaterialTheme.typography.titleLarge.copy(lineBreak = LineBreak.Heading, hyphens = Hyphens.Auto),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            lineBreak = LineBreak.Heading,
+                            hyphens = Hyphens.Auto,
+                            textDirection = TextDirection.Content
+                        ),
                         fontWeight = FontWeight.Bold,
                         inlineContent = mapOf(
                             "verified" to InlineTextContent(
@@ -208,7 +219,7 @@ internal fun ProfileHeader(
                     if (name != null) {
                         Text(
                             "@$handle",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -221,7 +232,13 @@ internal fun ProfileHeader(
                     )
                 }
                 // RichText: the bio whole as plain text (at most 256 graphemes), never cut.
-                feed?.bio?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                feed?.bio?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 feed?.joined?.let { ProfileItem(YidIcons.CalendarMonth, "Joined", it) }
             }
             Spacer(Modifier.height(12.dp))
