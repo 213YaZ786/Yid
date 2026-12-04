@@ -1,0 +1,14 @@
+New
+Posts and accounts Bluesky labels adult or graphic are never shown.
+A post under a warning stays covered until you show it.
+A link to X, LinkedIn or Reddit opens in our reader.
+Recent searches, each removable.
+A read post is dimmed.
+Tap the tab you are on to go back to the top.
+Back follows your thumb.
+Material 3 Expressive look.
+
+Fixes
+A post's page shows up to the top of the screen.
+Folders: names are whole, a row opens its folder.
+One plain message when something fails.

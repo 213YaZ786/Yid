@@ -6,6 +6,8 @@ import kotlinx.coroutines.Job
 import com.yid.app.data.bsky.BskyApi
 import com.yid.app.core.model.Actor
 import com.yid.app.core.common.Outcome
+import com.yid.app.core.common.present
+import com.yid.app.data.repository.FeedRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yid.app.core.link.BskyLink
@@ -44,7 +46,8 @@ class AccountsViewModel(
     private val store: AccountStore,
     private val cache: FeedCache,
     private val settings: SettingsStore,
-    private val api: BskyApi
+    private val api: BskyApi,
+    private val feeds: FeedRepository
 ) : ViewModel() {
 
     private val _people = MutableStateFlow<List<Actor>>(emptyList())
@@ -62,6 +65,8 @@ class AccountsViewModel(
      */
     fun searchPeople(query: String) {
         peopleSearch?.cancel()
+        // A new query, a new try: an offline refusal is not kept on a paste made again.
+        _followRefused.value = null
         val text = query.trim().removePrefix("@")
         if (text.length < 2 || '/' in text) {
             _people.value = emptyList()
@@ -124,14 +129,39 @@ class AccountsViewModel(
     fun isFollowed(handle: String): Boolean =
         store.accounts.value.any { it.handle.equals(handle, ignoreCase = true) }
 
+    private val _followRefused = MutableStateFlow<Pair<String, String>?>(null)
+
+    /** The last follow refused: the handle and the one line its place shows (its profile page's own words). */
+    val followRefused: StateFlow<Pair<String, String>?> = _followRefused.asStateFlow()
+
     fun follow(handle: String) {
         // An account Bluesky labels, or one asking for signed-in readers, is never followed, even by a stray call: the
         // people search's labels, else a profile read before (FeedCache keeps the mark), as Frontr's follow refuses a
-        // community its cache marks sensitive.
+        // community its cache marks sensitive. A pasted link or handle whose profile was never read has it read first
+        // (FeedRepository.loadFeed: getProfile, then decideAccount through leaveOutSensitive), as
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#leaveOutSensitive
+        // keeps a community marked sensitive out; offline, nothing is followed and the line says so.
         viewModelScope.launch {
+            // Already followed: no profile is fetched.
+            if (isFollowed(handle)) return@launch
             val actor = _people.value.firstOrNull { it.handle.equals(handle, ignoreCase = true) }
             if (actor?.sensitive == true || actor?.signedInOnly == true) return@launch
-            if (cache.read(handle)?.neverShown == true) return@launch
+            // The profile read before (FeedCache), else the search's labels, else the profile read now.
+            val feed = cache.read(handle) ?: if (actor != null) null else {
+                when (val outcome = feeds.loadFeed(handle)) {
+                    is Outcome.Success -> outcome.value
+                    is Outcome.Failure -> {
+                        _followRefused.value = handle to outcome.error.present().headline
+                        return@launch
+                    }
+                }
+            }
+            if (feed?.neverShown == true) {
+                _followRefused.value = handle to
+                    if (feed.sensitive) "This account is marked sensitive" else "This account asks readers to sign in"
+                return@launch
+            }
+            _followRefused.value = null
             store.add(handle)
         }
     }

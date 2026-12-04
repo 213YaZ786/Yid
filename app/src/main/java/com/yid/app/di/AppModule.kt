@@ -78,11 +78,11 @@ val appModule = module {
     single { SettingsStore(androidContext()) }
     single { TimelineRepository(get(), get(), get()) }
 
-    viewModel { AccountsViewModel(get(), get(), get(), get()) }
+    viewModel { AccountsViewModel(get(), get(), get(), get(), get()) }
     viewModel { PostDetailViewModel(get(), get()) }
     viewModel { SearchViewModel(get(), get()) }
     viewModel { FeedViewModel(get(), get(), get(), get()) }
     viewModel { TimelineViewModel(get(), get(), get(), get(), get()) }
-    viewModel { SettingsViewModel(get(), get(), get(), get(), androidContext()) }
+    viewModel { SettingsViewModel(get(), get(), get(), get(), androidContext(), get()) }
     viewModel { SavedMediaViewModel(get()) }
 }

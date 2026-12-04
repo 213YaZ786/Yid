@@ -96,6 +96,18 @@ class SearchScreenshotTest : ScreenshotBase() {
     @Test
     fun typedWithMarksPlain() = capture("search_marked", plain = true) { Search(marked, "ridge path") }
 
+    // Point 53: results enough to scroll on a phone, drawn once scrolled by a swipe under a 48 dp status bar
+    // (ScreenshotBase's statusBarThenSwipe, after the post page's `scrolled`).
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#scrolled
+    private val manyResults = marked.copy(
+        results = results + (1..10).map { n ->
+            post("r$n", "reader$n.example.org", "Reader $n", "Walked the ridge path this morning, the upper part is dry and the view is clear.")
+        }
+    )
+
+    @Test
+    fun scrolled() = capture("search_scrolled", interact = ::statusBarThenSwipe, phoneOnly = true) { Search(manyResults, "ridge path") }
+
     // Point 52 (3): the field empty over the recent searches, the newest first, the longest one a whole question; then
     // the same in Arabic, right to left. Written as this class's empty() above, the list given to SearchContent as
     // Now in Android's RecentSearchesBodyPreview gives its queries

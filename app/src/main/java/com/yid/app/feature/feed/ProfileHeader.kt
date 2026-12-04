@@ -113,7 +113,8 @@ internal fun ProfileHeader(
     name: String?,
     feed: Feed?,
     isFollowing: Boolean,
-    onToggleFollow: () -> Unit,
+    /** Null while Follow cannot be offered (the profile not read yet): no button, as Frontr's SensitiveCommunity. */
+    onToggleFollow: (() -> Unit)?,
     onOpenAvatar: (String) -> Unit,
     onOpenBanner: (String) -> Unit
 ) {
@@ -170,7 +171,9 @@ internal fun ProfileHeader(
                         .padding(top = ProfileBannerHeight + 8.dp, end = 16.dp + readable),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    FollowButton(following = isFollowing, onClick = onToggleFollow)
+                    // As https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#SensitiveCommunity
+                    // gives its action only when it can act: no dead button.
+                    onToggleFollow?.let { FollowButton(following = isFollowing, onClick = it) }
                 }
             }
             Spacer(Modifier.height(4.dp))

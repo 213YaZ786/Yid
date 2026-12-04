@@ -219,6 +219,26 @@ class RealScreensScreenshotTest : ScreenshotBase() {
         captureEdge("real_saved_grid") { Saved(grid) }
     }
 
+    // Point 53: saved media of many accounts, drawn once scrolled by a swipe under a 48 dp status bar
+    // (ScreenshotBase's statusBarThenSwipe, after the post page's `scrolled`).
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#scrolled
+    private val manySaved = grid.copy(
+        rows = grid.rows + (1..8).flatMap { n ->
+            listOf(
+                SavedHeader("reader$n.example.org", files = 3, bytes = 2_400_000),
+                SavedPostBar("3kmany000$n", files = 3, bytes = 2_400_000),
+                SavedCell("3kmany000$n", 0, thumb = null, video = false),
+                SavedCell("3kmany000$n", 1, thumb = null, video = false),
+                SavedCell("3kmany000$n", 2, thumb = null, video = true)
+            )
+        },
+        fileCount = 28,
+        totalBytes = 24_500_000
+    )
+
+    @Test
+    fun savedScrolled() = capture("real_saved_scrolled", interact = ::statusBarThenSwipe, phoneOnly = true) { Saved(manySaved) }
+
     @Test
     fun savedEmpty() {
         val empty = SavedMediaUiState(loading = false)

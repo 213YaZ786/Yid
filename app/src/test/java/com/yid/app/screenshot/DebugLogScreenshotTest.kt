@@ -58,6 +58,20 @@ class DebugLogScreenshotTest : ScreenshotBase() {
         captureEdge("debug_log_entries") { Log(entries) }
     }
 
+    // Point 53: a long log, drawn once scrolled by a swipe under a 48 dp status bar (ScreenshotBase's
+    // statusBarThenSwipe, after the post page's `scrolled`).
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#scrolled
+    private val manyEntries = entries + (1..20).map { n ->
+        RequestLog.Entry(
+            atMillis = FIXED_NOW - 20_000 + n * 500L, kind = RequestLog.Kind.PROFILE,
+            url = "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=reader$n.example.org",
+            httpStatus = 200, bodyBytes = 2_000 + n, durationMillis = 200L + n, outcome = "ok"
+        )
+    }
+
+    @Test
+    fun scrolled() = capture("debug_log_scrolled", interact = ::statusBarThenSwipe, phoneOnly = true) { Log(manyEntries) }
+
     @Test
     fun empty() {
         capture("debug_log_empty") { Log(emptyList()) }

@@ -1,12 +1,5 @@
 package com.yid.app.screenshot
 
-import android.view.View
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
-import androidx.core.graphics.Insets
-import androidx.core.view.WindowInsetsCompat
-import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -161,30 +154,7 @@ class PostPageStatesScreenshotTest : ScreenshotBase() {
     @Test
     fun scrolled() = capture("post_page_scrolled", interact = ::statusBarThenSwipe) { Page(longThread) }
 
-    // A phone's status bar, 48 dp, sent to the page before the swipe, so what scrolls under it is seen.
-    private fun statusBarThenSwipe() {
-        val top = (48 * compose.activity.resources.displayMetrics.density).roundToInt()
-        sendInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, top, 0, 0))
-        compose.waitForIdle()
-        swipe()
-    }
-
-    // Ported from https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/WindowInsetsPaddingTest.kt#sendInsets
-    // not ported: the rest of WindowInsetsPaddingTest (InsetsView, its padding tests, setUseTestInsets: internal to
-    // foundation-layout), only sendInsets and dispatchApplyWindowInsets; the insets go to the activity's content view.
-    private fun sendInsets(type: Int, sentInsets: Insets): WindowInsetsCompat {
-        val insets = WindowInsetsCompat.Builder().setInsets(type, sentInsets).build()
-        return dispatchApplyWindowInsets(insets)
-    }
-
-    private fun dispatchApplyWindowInsets(insets: WindowInsetsCompat): WindowInsetsCompat {
-        return compose.runOnIdle {
-            val windowInsets = insets.toWindowInsets()!!
-            val view = compose.activity.findViewById<View>(android.R.id.content)
-            val returnedInsets = view.dispatchApplyWindowInsets(windowInsets)
-            WindowInsetsCompat.toWindowInsetsCompat(returnedInsets, view)
-        }
-    }
+    // statusBarThenSwipe, sendInsets and swipe are ScreenshotBase's since point 53: every page's test takes them.
 
     // Enough replies for the page to scroll on the tablet too.
     private val longThread = ready(
@@ -194,11 +164,4 @@ class PostPageStatesScreenshotTest : ScreenshotBase() {
             listOf(post("r$n", "reader$n.example.org", "Reader $n", "Walked it this morning, the upper part is dry and the view is clear.", n))
         }
     )
-
-    // A real swipe up on the root, then idle, as the draft scrolls its page.
-    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#swipe
-    private fun swipe() {
-        compose.onRoot().performTouchInput { swipeUp() }
-        compose.waitForIdle()
-    }
 }

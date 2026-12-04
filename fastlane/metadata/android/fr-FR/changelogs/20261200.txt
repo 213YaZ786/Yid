@@ -1,0 +1,14 @@
+Nouveau
+Les publications et comptes que Bluesky marque adultes ou choquants ne sont jamais affichés.
+Une publication sous avertissement reste masquée.
+Un lien X, LinkedIn ou Reddit s'ouvre dans notre lecteur.
+Recherches récentes.
+Publication lue atténuée.
+Touchez l'onglet affiché pour revenir en haut.
+Le retour suit votre pouce.
+Apparence Material 3 Expressive.
+
+Corrections
+La page d'une publication s'affiche jusqu'en haut.
+Dossiers : noms entiers.
+Un seul message clair en cas d'échec.

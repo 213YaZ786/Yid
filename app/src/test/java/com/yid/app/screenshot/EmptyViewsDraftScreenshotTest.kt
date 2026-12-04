@@ -27,6 +27,11 @@ import com.yid.app.core.model.PostStats
 import com.yid.app.di.appModule
 import com.yid.app.feature.BarAction
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import com.yid.app.feature.accounts.AccountsScreen
 import com.yid.app.feature.media.SavedMediaContent
 import com.yid.app.feature.media.SavedMediaUiState
@@ -78,12 +83,55 @@ class EmptyViewsDraftScreenshotTest : ScreenshotBase() {
     fun startKoinOnce() {
         startKoin {
             androidContext(compose.activity.applicationContext)
-            modules(appModule)
+            modules(appModule, answers)
         }
     }
 
     @After
     fun stopKoinAgain() = stopKoin()
+
+    // The app's HttpClient answered here, as SensitivePostsTest answers it, so no picture's request leaves the test:
+    // the people search finds nobody, every profile read is labelled (point 53's refusal), no account has posts.
+    // https://github.com/213YaZ786/Yid/blob/main/app/src/test/java/com/yid/app/data/repository/SensitivePostsTest.kt#setUp
+    private val answers = org.koin.dsl.module {
+        single<io.ktor.client.HttpClient> {
+            io.ktor.client.HttpClient(io.ktor.client.engine.okhttp.OkHttp) {
+                engine {
+                    addInterceptor { chain ->
+                        val url = chain.request().url
+                        val actor = url.queryParameter("actor").orEmpty()
+                        val body = when {
+                            "searchActors" in url.toString() -> """{"actors":[]}"""
+                            "getProfile" in url.toString() ->
+                                """{"did":"did:web:$actor","handle":"$actor","labels":[{"src":"did:plc:fake-labeler",""" +
+                                    """"uri":"did:web:$actor","val":"porn","cts":"2026-11-08T10:00:00.000Z"}]}"""
+                            else -> """{"feed":[]}"""
+                        }
+                        okhttp3.Response.Builder()
+                            .request(chain.request())
+                            .protocol(okhttp3.Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(body.toResponseBody("application/json".toMediaType()))
+                            .build()
+                    }
+                }
+            }
+        }
+    }
+
+    // Point 53: a labelled account pasted and its Follow tapped: its profile is read, the line its profile page says
+    // takes the card's place. The real AccountsScreen as accountsNone draws it, the handle typed into its field.
+    @Test
+    fun accountsRefused() = capture("accounts_refused", interact = {
+        awaiting("No accounts yet")()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("bad.example.com")
+        awaiting("Follow")()
+        compose.onAllNodesWithText("Follow").onFirst().performClick()
+        awaiting("This account is marked sensitive")()
+    }, phoneOnly = true) {
+        AccountsScreen(onOpenFeed = {}, onOpenFolders = {})
+    }
 
     private val last = Post(
         id = "at://did:plc:empty/app.bsky.feed.post/3kempty0001",

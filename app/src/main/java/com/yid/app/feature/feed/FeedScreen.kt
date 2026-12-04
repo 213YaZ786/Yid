@@ -249,16 +249,21 @@ fun FeedScreen(
                                 name = name,
                                 feed = feed,
                                 isFollowing = isFollowing,
-                                onToggleFollow = {
-                                    // Following answers at once; unfollowing asks first, a stray
-                                    // tap on "Following" must not drop an account.
-                                    if (isFollowing) {
-                                        confirmUnfollow = true
-                                    } else {
-                                        haptics.done()
-                                        viewModel.toggleFollow()
+                                // Follow only once the profile is read (its labels known, FeedViewModel.toggleFollow);
+                                // Unfollow always. As Frontr's FeedScreen offers no Follow it cannot honour:
+                                // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen
+                                onToggleFollow = if (isFollowing || feed != null) {
+                                    {
+                                        // Following answers at once; unfollowing asks first, a stray
+                                        // tap on "Following" must not drop an account.
+                                        if (isFollowing) {
+                                            confirmUnfollow = true
+                                        } else {
+                                            haptics.done()
+                                            viewModel.toggleFollow()
+                                        }
                                     }
-                                },
+                                } else null,
                                 // The profile's picture addresses are the originals (BskyParser keeps avatar and banner whole).
                                 onOpenAvatar = { url ->
                                     viewing = Triple("", listOf(MediaItem(previewUrl = url, downloadUrl = url, type = MediaType.PHOTO)), 0)

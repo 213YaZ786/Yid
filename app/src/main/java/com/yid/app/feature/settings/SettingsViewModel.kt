@@ -8,6 +8,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yid.app.data.accounts.AccountStore
 import com.yid.app.data.accounts.SubscriptionCodec
+import com.yid.app.core.common.Outcome
+import com.yid.app.core.model.FollowedAccount
+import com.yid.app.data.repository.FeedRepository
 import com.yid.app.data.cache.FeedCache
 import com.yid.app.data.settings.Settings
 import coil3.SingletonImageLoader
@@ -30,7 +33,8 @@ class SettingsViewModel(
     private val cache: FeedCache,
     private val accounts: AccountStore,
     private val offline: OfflineMedia,
-    private val context: Context
+    private val context: Context,
+    private val feeds: FeedRepository
 ) : ViewModel() {
 
     /** One line to show after an import or export, then cleared. */
@@ -100,12 +104,40 @@ class SettingsViewModel(
             _message.value = if (entries.isEmpty()) {
                 "No accounts found in that file"
             } else {
-                val added = accounts.addAll(entries)
-                val already = entries.size - added
-                val folders = entries.mapNotNull { it.folder }.distinct().size
+                // Each account not followed yet has its profile read first, unless read before (FeedCache): one
+                // Bluesky labels, or one asking for signed-in readers, is left out, as
+                // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#leaveOutSensitive
+                // keeps a community marked sensitive out. One not read (offline, gone) is not followed either.
+                val followed = accounts.accounts.value
+                var sensitive = 0
+                var signedInOnly = 0
+                var unread = 0
+                val kept = entries.filter { entry ->
+                    val handle = FollowedAccount.normalise(entry.handle) ?: return@filter true
+                    // Already followed: no profile is fetched, addAll refiles it.
+                    if (followed.any { it.handle.equals(handle, ignoreCase = true) }) return@filter true
+                    val feed = cache.read(handle) ?: when (val outcome = feeds.loadFeed(handle)) {
+                        is Outcome.Success -> outcome.value
+                        is Outcome.Failure -> {
+                            unread++
+                            return@filter false
+                        }
+                    }
+                    when {
+                        feed.sensitive -> { sensitive++; false }
+                        feed.signedInOnly -> { signedInOnly++; false }
+                        else -> true
+                    }
+                }
+                val added = accounts.addAll(kept)
+                val already = kept.size - added
+                val folders = kept.mapNotNull { it.folder }.distinct().size
                 "Followed $added new accounts" +
                     (if (already > 0) ", $already already followed" else "") +
-                    (if (folders > 0) ", in $folders folders" else "")
+                    (if (folders > 0) ", in $folders folders" else "") +
+                    (if (sensitive > 0) ", $sensitive marked sensitive left out" else "") +
+                    (if (signedInOnly > 0) ", $signedInOnly asking readers to sign in left out" else "") +
+                    (if (unread > 0) ", $unread not reached" else "")
             }
         }
     }

@@ -128,6 +128,7 @@ fun AccountsScreen(
     val haptics = rememberHaptics()
 
     val people by viewModel.people.collectAsState()
+    val followRefused by viewModel.followRefused.collectAsState()
 
     // Coming back from a profile may have brought new posts or an avatar.
     LaunchedEffect(Unit) { viewModel.refresh() }
@@ -372,9 +373,15 @@ fun AccountsScreen(
             // follow, one line says why in its place (Frontr's AccountsScreen does the same for a sub marked sensitive).
             val candidateHidden = candidate?.let { typed -> people.firstOrNull { it.handle.equals(typed, ignoreCase = true) } }
                 ?.takeIf { it.sensitive || it.signedInOnly }
-            if (candidate != null && !alreadyFollowed && candidateHidden != null) {
+            // A pasted account whose profile, read at the Follow tap, is labelled, asks for signed-in readers, or could
+            // not be read: its line takes the card's place (AccountsViewModel.follow).
+            val refusedLine = followRefused?.takeIf { it.first.equals(candidate, ignoreCase = true) }?.second
+            if (candidate != null && !alreadyFollowed && (candidateHidden != null || refusedLine != null)) {
                 item(key = "candidate-hidden") {
-                    Hint(if (candidateHidden.sensitive) "This account is marked sensitive" else "This account asks readers to sign in")
+                    Hint(
+                        refusedLine
+                            ?: if (candidateHidden?.sensitive == true) "This account is marked sensitive" else "This account asks readers to sign in"
+                    )
                 }
             } else if (candidate != null && !alreadyFollowed) {
                 item(key = "candidate") {

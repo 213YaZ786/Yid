@@ -50,6 +50,8 @@ import com.yid.app.feature.post.facetText
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
 import coil3.compose.AsyncImage
 import com.yid.app.core.media.rememberMediaSource
 import com.yid.app.core.model.LinkCard
@@ -330,9 +332,19 @@ internal fun Avatar(
                 modifier = Modifier.size(size)
             )
         } else {
+            // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#Avatar
+            // The letter's size comes from the tile, never from the font scale: LetterTileDrawable's
+            // textSize = letter_to_tile_ratio (67 %, Contacts' res/values/dimens.xml) * the tile's smaller side,
+            // https://android.googlesource.com/platform/packages/apps/Contacts/+/refs/heads/main/src/com/android/contacts/lettertiles/LetterTileDrawable.java#draw
+            // so at 200 % text the letter stays inside its circle. Here the dp are given back as sp by dividing by the
+            // font scale. not ported: drawLetterTile's centring on the glyph's exact bounds (sRect.exactCenterY), the
+            // line box centres the letter; avatarLetter (Reddit's "r/" and "u/" prefixes, Bluesky names have none);
+            // itemLeadingAvatarColor and itemLeadingAvatarLabelColor (Frontr's colour roles, outside this point).
+            val letter = (size.value * 0.67f / LocalDensity.current.fontScale).sp
+            val mLetter = name.take(1).uppercase()
             Text(
-                name.take(1).uppercase(),
-                style = MaterialTheme.typography.titleMedium,
+                mLetter,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = letter, lineHeight = letter),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
