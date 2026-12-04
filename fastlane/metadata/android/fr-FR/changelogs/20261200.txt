@@ -9,5 +9,6 @@ Apparence Material 3 Expressive.
 
 Corrections
 La page d'une publication s'affiche jusqu'en haut.
+Une publication en arabe se lit de droite à gauche.
 Dossiers : noms entiers.
 Un seul message clair en cas d'échec.
