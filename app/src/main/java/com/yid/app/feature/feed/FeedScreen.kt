@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import com.yid.app.navigation.LocalReadableInset
 import com.yid.app.core.media.MediaDownloader
 import com.yid.app.data.settings.SettingsStore
+import com.yid.app.data.read.ReadMarks
 import com.yid.app.core.model.MediaItem
 import com.yid.app.core.model.MediaType
 import com.yid.app.core.model.Post
@@ -140,6 +141,10 @@ fun FeedScreen(
     val downloader: MediaDownloader = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
+    // The posts Home has seen go by, dimmed here too (point 52); unknown until the file is read.
+    val readMarks: ReadMarks = koinInject()
+    val readIds by readMarks.read.collectAsState()
+    val marksReady by readMarks.readyState.collectAsState()
     val listState = rememberLazyListState()
     // Post id, attachments, start index. The id is what lets the viewer find
     // a saved copy, and it is empty for the avatar and the banner, which belong to no post.
@@ -311,6 +316,7 @@ fun FeedScreen(
                             }
                             PostCard(
                                 post = post,
+                                read = marksReady && post.id in readIds,
                                 onClick = { onOpenPost(post) },
                                 onOpenProfile = onOpenFeed.takeIf { !post.authorHandle.equals(handle, ignoreCase = true) },
                                 onOpenLink = { uriHandler.openUri(it) },

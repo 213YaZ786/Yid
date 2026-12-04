@@ -41,6 +41,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +77,8 @@ fun PostCard(
     showStats: Boolean = true,
     /** Arrived since the last visit and not yet scrolled past. */
     unread: Boolean = false,
+    /** Already read (ReadMarks): in a feed the text is dimmed; the post's own page leaves it false. */
+    read: Boolean = false,
     /** Opens the author's profile (its handle) when the name row or the avatar is tapped; null leaves them opening the post. */
     onOpenProfile: ((String) -> Unit)? = null,
     /** The words typed in Search, marked in the text; empty marks nothing. */
@@ -153,7 +157,16 @@ fun PostCard(
                     val plain = if (post.facets.isEmpty()) AnnotatedString(post.text) else facetText(post.text, post.facets, linkColor)
                     annotatedStringWithStyle(plain, marks, mark)
                 }
-                Text(body, style = MaterialTheme.typography.bodyLarge)
+                // A read post's text, as Infinity's onBindViewHolder (AGPL-3.0, this part stays under it):
+                // https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/adapters/PostRecyclerViewAdapter.java#L678-L690
+                // `if (mHandleReadPost && post.isRead()) titleTextView.setTextColor(mReadPostTitleColor)`: a Bluesky post
+                // has no title, so its text takes the theme's onSurfaceVariant; the name line, the media and the counts
+                // keep their colours, as https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#PostCard
+                // not ported: setItemViewBackgroundColor (the card's ground stays the zone's), mDisplaySubredditName's
+                // icon load through Glide (the card's Avatar draws the author's face already), getItem and
+                // currentPosition (a list row)
+                val readPostTitleColor = if (read) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified
+                Text(body, color = readPostTitleColor, style = MaterialTheme.typography.bodyLarge)
             }
 
             // A !warn post keeps its text; its media and link card wait under one pane until Show. Not composed
@@ -194,7 +207,10 @@ fun PostCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = if (compact) 3.dp else 5.dp)
                 .then(actions.tracker),
-            Modifier.combinedClickable(onClick = { tap.tick(); onClick() }, onLongClick = actions::open),
+            // TalkBack says "Read" in the card's state, as the text's colour shows it.
+            Modifier
+                .combinedClickable(onClick = { tap.tick(); onClick() }, onLongClick = actions::open)
+                .then(if (read) Modifier.semantics { stateDescription = "Read" } else Modifier),
             false
         )
         PostActionsOverlay(actions) {
@@ -361,15 +377,17 @@ private fun NameRow(post: Post, unread: Boolean, modifier: Modifier = Modifier) 
                 )
             } else {
                 Text(
-                    "@${post.authorHandle},",
+                    "@${post.authorHandle}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                // The comma starts the time, outside the handle's ellipsized Text, which cut it with the handle's tail,
+                // as https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#NameRow
                 Text(
-                    " $time",
+                    ", $time",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

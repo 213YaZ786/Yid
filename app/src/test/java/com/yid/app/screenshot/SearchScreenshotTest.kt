@@ -1,6 +1,9 @@
 package com.yid.app.screenshot
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yid.app.core.model.Post
 import com.yid.app.core.model.PostStats
@@ -92,6 +95,45 @@ class SearchScreenshotTest : ScreenshotBase() {
 
     @Test
     fun typedWithMarksPlain() = capture("search_marked", plain = true) { Search(marked, "ridge path") }
+
+    // Point 52 (3): the field empty over the recent searches, the newest first, the longest one a whole question; then
+    // the same in Arabic, right to left. Written as this class's empty() above, the list given to SearchContent as
+    // Now in Android's RecentSearchesBodyPreview gives its queries
+    // (https://github.com/android/nowinandroid/blob/main/feature/search/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/impl/SearchScreen.kt#RecentSearchesBodyPreview).
+    // not ported: the preview's NiaTheme and its own query list (ScreenshotBase draws the app's theme; the queries are
+    // what a Bluesky reader types)
+    private val recentSearchQueries = listOf(
+        "ridge path", "@trail.example.com",
+        "which huts on the upper ridge stay open after the first snow and who keeps their keys", "storm", "night sky"
+    )
+
+    private val arabicQueries = listOf("طريق الجبل", "نورة", "أي الأكواخ على الحافة العليا تبقى مفتوحة بعد أول ثلج", "عاصفة")
+
+    @Composable
+    private fun Recent(queries: List<String>) {
+        SearchContent(
+            state = SearchUiState(query = "", loaded = true, savedCount = 1284, results = emptyList()),
+            typed = "",
+            showCounts = true,
+            onQueryChange = {},
+            onOpenPost = {},
+            onOpenFeed = {},
+            onDownload = { _, _ -> },
+            focusRequest = false,
+            recentSearchQueries = queries
+        )
+    }
+
+    @Test
+    fun recent() = capture("search_recent") { Recent(recentSearchQueries) }
+
+    @Test
+    fun recentEdge() = captureEdge("search_recent") { Recent(recentSearchQueries) }
+
+    @Test
+    fun recentArabic() = capture("search_recent_arabic") {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Recent(arabicQueries) }
+    }
 
     @Test
     fun noMatch() {

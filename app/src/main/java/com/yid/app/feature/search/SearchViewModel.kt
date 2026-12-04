@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yid.app.core.model.Post
 import com.yid.app.data.cache.FeedCache
+import com.yid.app.data.settings.SettingsStore
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +30,39 @@ data class SearchUiState(
  * author's name or handle, or the quoted post.
  */
 @OptIn(FlowPreview::class)
-class SearchViewModel(private val cache: FeedCache) : ViewModel() {
+class SearchViewModel(private val cache: FeedCache, private val settingsStore: SettingsStore) : ViewModel() {
+
+    /**
+     * The recent searches, the newest first, kept in the app's own settings file and never sent anywhere: Now in
+     * Android's recentSearchQueriesUiState with its onSearchTriggered and clearRecentSearches, and Bluesky's
+     * searchHistory with onRemoveItemClick and onClearAll.
+     * https://github.com/android/nowinandroid/blob/main/feature/search/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/impl/SearchScreen.kt#SearchScreen
+     * https://github.com/bluesky-social/social-app/blob/main/src/screens/Search/components/SearchHistory.tsx#SearchHistory
+     * not ported: SearchScreen (its view model's other states, results and topics, drawn by SearchContent)
+     * not ported: SearchHistory (its rows, drawn by SearchScreen.kt's RecentSearchesBody; its profiles, Bluesky's
+     * profile history, are not kept here)
+     */
+    val recentSearchQueries: StateFlow<List<String>> = settingsStore.settings
+        .map { it.recentSearches }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, settingsStore.current.recentSearches)
+
+    /**
+     * A search submitted (the keyboard's Search, or a recent one tapped) goes first in the recent searches, once, the
+     * oldest dropped past [MAX_RECENT_SEARCHES]; a blank one changes nothing. Bluesky's history keeps an item once, the
+     * newest first (its updateSearchHistory lives in Search/Shell.tsx, not in the files cited here).
+     */
+    fun onSearchTriggered(query: String) {
+        val historyItem = query.trim()
+        if (historyItem.isEmpty()) return
+        settingsStore.update { settings ->
+            val searchHistory = listOf(historyItem) + settings.recentSearches.filterNot { it == historyItem }
+            settings.copy(recentSearches = searchHistory.take(MAX_RECENT_SEARCHES))
+        }
+    }
+
+    fun onRemoveItemClick(historyItem: String) = settingsStore.update { it.copy(recentSearches = it.recentSearches - historyItem) }
+
+    fun clearRecentSearches() = settingsStore.update { it.copy(recentSearches = emptyList()) }
 
     private val query = MutableStateFlow("")
     private val posts = MutableStateFlow<List<Post>?>(null)
@@ -65,3 +99,6 @@ class SearchViewModel(private val cache: FeedCache) : ViewModel() {
         return words.all { word -> haystack.contains(word.removePrefix("@")) }
     }
 }
+
+/** Ten recent searches at most, the number Now in Android's recent searches show. */
+const val MAX_RECENT_SEARCHES = 10

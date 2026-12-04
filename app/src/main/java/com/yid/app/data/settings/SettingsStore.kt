@@ -121,7 +121,9 @@ data class Settings(
      * sweep runs once.
      * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/FrontrApplication.kt#sweepStoredPosts
      */
-    val storedPostsSwept: Boolean = false
+    val storedPostsSwept: Boolean = false,
+    /** Search's recent searches, the newest first, at most ten; on the phone only (point 52). */
+    val recentSearches: List<String> = emptyList()
 )
 
 /**

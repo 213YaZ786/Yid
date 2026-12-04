@@ -18,6 +18,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.systemBarsPadding
+import com.yid.app.core.model.PostStats
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yid.app.core.model.Post
 import com.yid.app.di.appModule
@@ -115,4 +121,30 @@ class TimeLineDraftScreenshotTest : ScreenshotBase() {
 
     @Test
     fun draftEdge() = captureEdge("time_line_draft") { Feed(draft = true) }
+
+    // Point 52 (2): a post already read under one not read, as Home lays them out; the read one's text in
+    // onSurfaceVariant, its name line, counts and time unchanged, "Read" in its state for TalkBack.
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostCardScreenshotTest.kt#cards
+    // (a Column under the system bars, a Spacer, the real cards with fixed data, the first unread).
+    // not ported: cards' ScreenBanner (Home's top is not this picture's subject) and its comment card (Reddit's).
+    private val unread = post(4, "ana.bsky.social", "Ana", 20).copy(stats = PostStats(replies = 3, reposts = 1, likes = 12))
+    private val textPost = post(5, "the.longest.handle.anyone.ever.picked.bsky.social", "The Longest", 90)
+        .copy(text = "$body\n\nThe hut at the top is open until the first snow.", stats = PostStats(replies = 8, reposts = 2, likes = 40))
+
+    @Composable
+    private fun cards() {
+        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+            Spacer(Modifier.height(8.dp))
+            PostCard(post = unread, onClick = {}, onOpenLink = {}, onDownload = {}, unread = true)
+            PostCard(post = textPost, onClick = {}, onOpenLink = {}, onDownload = {}, read = true)
+        }
+    }
+
+    @Test
+    fun read() = capture("home_read", interact = {
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Read")).assertExists()
+    }) { cards() }
+
+    @Test
+    fun readEdge() = captureEdge("home_read") { cards() }
 }

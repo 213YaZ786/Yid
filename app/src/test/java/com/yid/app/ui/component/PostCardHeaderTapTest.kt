@@ -102,7 +102,8 @@ class PostCardHeaderTapTest {
     @Test
     fun handleLineTapOpensTheProfile() {
         show(post, withProfile = true)
-        tap("@ada.example.com,")
+        // The comma starts the time's Text since point 52, outside the handle's.
+        tap("@ada.example.com")
         assertEquals(listOf("ada.example.com"), opened)
         assertEquals(0, clicks)
     }

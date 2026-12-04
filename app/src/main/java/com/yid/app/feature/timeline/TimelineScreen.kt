@@ -561,6 +561,8 @@ fun TimelineScreen(
                             // means read: a border flashed on every card for
                             // one frame at launch would be worse than none.
                             unread = marksReady && post.id !in readIds,
+                            // A read post's text dimmed (point 52), in Home, the folders, Liked and Archived.
+                            read = marksReady && post.id in readIds,
                             onClick = { onOpenPost(post) },
                             onOpenProfile = onOpenFeed,
                             onOpenLink = { uriHandler.openUri(it) },
