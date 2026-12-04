@@ -50,10 +50,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 /**
- * Point 51, predictive back on. The manifest opts in (enableOnBackInvokedCallback), and on the real YidApp the
- * NavHost's own handler (NavHost's back handler, enabled while its back stack holds more than one entry) takes back on
- * a post's page and pops to the feed; on Home's first tab no handler of the app is enabled, so the system takes the
- * gesture with its own predictive animation. Written as Frontr's FrontrBackTest, itself as KeptPlaceTest drives a real
+ * Point 54, predictive back off. The manifest opts out (enableOnBackInvokedCallback), and on the real YidApp PlainBack
+ * (enabled while the back stack holds more than one entry) takes back on a post's page and pops to the feed; on
+ * Home's first tab no handler of the app is enabled, so the system takes the gesture. Written as Frontr's FrontrBackTest, itself as KeptPlaceTest drives a real
  * list with the compose rule:
  * https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/ui/component/KeptPlaceTest.kt#KeptPlaceTest
  * and reading where back leads as NavHost decides it:
@@ -121,11 +120,11 @@ class YidBackTest {
     }
 
     @Test
-    fun `the manifest opts in to predictive back`() {
+    fun `the manifest keeps predictive back off`() {
         val manifest = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
             .newDocumentBuilder().parse(File("src/main/AndroidManifest.xml"))
         val application = manifest.getElementsByTagName("application").item(0) as org.w3c.dom.Element
-        assertEquals("true", application.getAttributeNS(ANDROID, "enableOnBackInvokedCallback"))
+        assertEquals("false",application.getAttributeNS(ANDROID, "enableOnBackInvokedCallback"))
     }
 
     @Test
@@ -133,7 +132,7 @@ class YidBackTest {
         assertFalse("nothing holds back on Home", hasEnabledBack())
         openPost()
         assertFalse("the dock left with Home", onScreen(dockTab))
-        assertTrue("the NavHost takes back on the page", hasEnabledBack())
+        assertTrue("PlainBack takes back on the page", hasEnabledBack())
 
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         settle(1_500)

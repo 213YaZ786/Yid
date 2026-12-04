@@ -301,12 +301,9 @@ private fun YidNavHost(navController: NavHostController) {
                 }
             }
         }
-        // Predictive back (point 51, Frontr's point 80): the NavHost's own handler takes the
-        // gesture while its back stack holds a page and seeks the pop
-        // transitions above with the thumb; on the first screen the tabs' and
-        // the guide's handlers, then the system, decide.
-        // https://github.com/androidx/androidx/blob/androidx-main/navigation/navigation-compose/src/commonMain/kotlin/androidx/navigation/compose/NavHost.kt#NavHost
-        // not ported: NavHost's other parameters (the defaults serve).
+        // After the NavHost, so it takes the back gesture before the
+        // NavHost's predictive pop can.
+        PlainBack(navController)
         }
         }
     }
