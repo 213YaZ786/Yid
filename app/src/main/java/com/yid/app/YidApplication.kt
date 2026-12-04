@@ -46,6 +46,11 @@ class YidApplication : Application() {
         // schedule honest after an app update or a settings change made while
         // the worker was cancelled.
         val koin = org.koin.core.context.GlobalContext.get()
+        // Before any activity reads the cache: done once, on the main thread, so Home's first read can never see a
+        // post stored before the labels were read. Later starts only read the flag.
+        if (!koin.get<SettingsStore>().current.storedPostsSwept) {
+            kotlinx.coroutines.runBlocking { sweepStoredPosts(koin.get(), koin.get()) }
+        }
         // Old posts go at launch, not only when their account is next fetched,
         // and their saved media goes with them. One retention, one sweep.
         koin.get<CoroutineScope>(named("appScope")).launch {
@@ -68,6 +73,22 @@ class YidApplication : Application() {
                 settings.current.syncIntervalMinutes,
                 settings.current.syncOnWifiOnly
             )
+        }
+    }
+
+    companion object {
+        // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/FrontrApplication.kt#sweepStoredPosts
+        // (cache.clear(), then the store's update of a flag, as its setters write theirs).
+        // not ported: FrontrApplication's onCreate and its other start work (Yiḍ's own above).
+        /**
+         * Once per install: every stored post goes (FeedCache.clear), then the flag is set, so a post kept by a
+         * version that did not read Bluesky's labels is never shown; the next read stores posts with their labels.
+         * Liked and Archived (marks.json) and the read marks keep their own files.
+         */
+        internal suspend fun sweepStoredPosts(store: SettingsStore, cache: FeedCache) {
+            if (store.current.storedPostsSwept) return
+            cache.clear()
+            store.update { it.copy(storedPostsSwept = true) }
         }
     }
 }

@@ -156,6 +156,8 @@ fun TimelineScreen(
     onOpenSearch: () -> Unit,
     onOpenFolders: () -> Unit,
     onOpenFeed: (String) -> Unit,
+    /** Raised by a tap on Home's tab while Home is shown: the list goes back to its top (YidApp's go). */
+    scrollToTop: Int = 0,
     viewModel: TimelineViewModel = koinViewModel()
 ) {
     val loaded by viewModel.state.collectAsState()
@@ -222,6 +224,8 @@ fun TimelineScreen(
         places = feedPlaces,
         enabled = settings.keepPlace && special == null
     )
+    // Jerboa's lazyListState.animateScrollToItem(0) on its Home tab tapped again (YidApp's go cites it).
+    LaunchedEffect(scrollToTop) { if (scrollToTop > 0) listState.animateScrollToItem(0) }
 
     val scope = rememberCoroutineScope()
     var viewing by remember { mutableStateOf<Pair<Post, Int>?>(null) }

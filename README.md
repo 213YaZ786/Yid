@@ -48,4 +48,4 @@ To Bluesky for an open protocol and a public API that a small reader can use wit
 
 Links are checked before they open, after [URLCheck](https://github.com/TrianguloY/URLCheck) (CC BY 4.0). The tracking rules are [ClearURLs](https://github.com/ClearURLs/Rules) (LGPL-3.0), the site names come from the [Public Suffix List](https://publicsuffix.org) (MPL-2.0), the shorteners that Expand opens come from the [URL shorteners list](https://github.com/PeterDaveHello/url-shorteners) by PeterDaveHello (CC BY-SA 4.0).
 
-MIT licensed.
+MIT licensed, except the tab that scrolls its list back to the top when tapped again, taken from [Jerboa](https://github.com/LemmyNet/jerboa), which stays under AGPL-3.0. The terms of AGPL-3.0 apply to the app as built.

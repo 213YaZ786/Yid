@@ -406,8 +406,8 @@ fun SettingsScreen(
                 onClick = { openLinkSettings(context) }
             )
         ),
-        // Frequency is listed only while Check for new posts is on, as the kit hides the switch tiles that depend on it
-        // (Frontr's takeIf in listOfNotNull, androidx Preference's setVisible):
+        // Frequency, Wi-Fi only and Notify are listed only while Check for new posts is on (point 51), as the kit hides
+        // the switch tiles that depend on it (Frontr's takeIf in listOfNotNull, androidx Preference's setVisible):
         // https://github.com/androidx/androidx/blob/androidx-main/preference/preference/src/main/java/androidx/preference/Preference.java#setVisible
         BACKGROUND to listOfNotNull(
             SettingsSwitchTile(
@@ -432,19 +432,15 @@ fun SettingsScreen(
                 summary = "No mobile data for background checks",
                 checked = settings.syncOnWifiOnly, enabled = settings.backgroundSync,
                 onChange = viewModel::setWifiOnly
-            ),
+            ).takeIf { settings.backgroundSync },
             SettingsSwitchTile(
                 id = "notify", name = "Notify", title = "Notify about new posts", icon = YidIcons.Bell,
-                summary = when {
-                    !settings.backgroundSync -> "Needs Check for new posts"
-                    settings.notifyNewPosts && !notificationsAllowed -> "Blocked in Android settings"
-                    else -> "Grouped, one sound per check"
-                },
+                summary = if (settings.notifyNewPosts && !notificationsAllowed) "Blocked in Android settings" else "Grouped, one sound per check",
                 // Shown off while Android blocks it, so a tap then means
                 // "make it work" and leads to the permission or Android's page.
                 checked = settings.notifyNewPosts && notificationsAllowed, enabled = settings.backgroundSync,
                 onChange = onNotifyChange
-            )
+            ).takeIf { settings.backgroundSync }
         ),
         STORAGE to listOf(
             SettingsActionTile(

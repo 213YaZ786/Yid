@@ -114,7 +114,14 @@ data class Settings(
      * without an entry shows everything; a file written before this field reads empty.
      * https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/data/settings/SettingsStore.kt#keepPlace
      */
-    val hideRead: Map<String, Boolean> = emptyMap()
+    val hideRead: Map<String, Boolean> = emptyMap(),
+    /**
+     * The stored posts were swept once for Bluesky's labels (point 51): a version before point 50 kept posts with no
+     * label read, and one that no refresh reads again would stay shown. False on an install that predates it, so the
+     * sweep runs once.
+     * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/FrontrApplication.kt#sweepStoredPosts
+     */
+    val storedPostsSwept: Boolean = false
 )
 
 /**

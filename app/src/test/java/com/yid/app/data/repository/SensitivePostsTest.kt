@@ -220,6 +220,30 @@ class SensitivePostsTest {
         assertEquals(listOf(listOf("r2")), shown.replies.map { chain -> chain.map { it.id.substringAfterLast('/') } })
     }
 
+    // The start's sweep (requests.md point 51), as YidApplication runs it: posts stored by a version that did not read
+    // the labels go once, the flag is set, and posts stored afterwards survive a second start. Liked and Archived keep
+    // their copies. As Frontr's case of the same name:
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/FrontrApplication.kt#sweepStoredPosts
+    @Test
+    fun `posts stored before the marks are dropped once, not twice`() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val store = com.yid.app.data.settings.SettingsStore(context)
+        cache.write(Feed("example.com", "Example", listOf(stored("old2", 0)), "public.api.bsky.app", 1))
+        postMarks.toggleLike(stored("old2", 0))
+        assertFalse(store.current.storedPostsSwept)
+
+        com.yid.app.YidApplication.sweepStoredPosts(store, cache)
+        assertTrue(cache.allPosts().isEmpty())
+        assertNull(cache.read("example.com"))
+        assertTrue(store.current.storedPostsSwept)
+        assertTrue(com.yid.app.data.settings.SettingsStore(context).current.storedPostsSwept)
+        assertTrue(postMarks.marks.value.isLiked("at://did:web:example.com/app.bsky.feed.post/old2"))
+
+        cache.write(Feed("example.com", "Example", listOf(stored("new1", 2)), "public.api.bsky.app", 1))
+        com.yid.app.YidApplication.sweepStoredPosts(store, cache)
+        assertEquals(listOf("at://did:web:example.com/app.bsky.feed.post/new1"), cache.allPosts().map { it.id })
+    }
+
     private fun feedPage(vararg items: String) = """{"feed":[${items.joinToString(",")}]}"""
 
     private fun item(postView: String, extra: String = "") = """{"post":$postView$extra}"""

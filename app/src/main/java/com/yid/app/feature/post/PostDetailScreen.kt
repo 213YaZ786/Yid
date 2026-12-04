@@ -109,8 +109,11 @@ fun PostDetailScreen(
 
     // No top bar and no arrow (point 49, Frontr's point 54): the system back returns, Share, Open on Bluesky and Copy
     // link are among the post's own buttons. The page's ground is painted under the whole app, see MainActivity; the
-    // list scrolls full screen, its top edge fading under the status bar as FloatingFrame's softEdge does for Settings
-    // and Search; the waiting and missing states centred on the page (Frontr's PostDetailScreen.kt:137-176).
+    // list scrolls full screen with no fade at its top (point 51, Frontr's point 78): every row shows up to the window's
+    // top, under the status bar. PostPage turns FloatingFrame's softEdge off, the kit's own switch, as
+    // View.setVerticalFadingEdgeEnabled(false)
+    // (https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/view/View.java#setVerticalFadingEdgeEnabled);
+    // the waiting and missing states centred on the page (Frontr's PostDetailScreen.kt:137-176).
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostDetailScreen
     // (its Scaffold and FloatingTopBar left out; onBack stays in the route's signature).
     val listState = rememberLazyListState()
@@ -163,7 +166,7 @@ internal fun SensitivePost(signedInOnly: Boolean = false, modifier: Modifier = M
 
 /**
  * The page itself, the screen's pieces over data handed in (the screenshot test draws it with fixed data): the frame
- * with its soft top edge under the status bar, then the conversation. The frame is the one SearchScreen uses; the body
+ * with no fade at its top (softEdge off, point 51), then the conversation. The frame is the one SearchScreen uses; the body
  * is PostDetailScreen's former Scaffold content, as Frontr's PostPage (its :179-218), ported from
  * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostDetailScreen
  * not ported: loadingMore, failedMore and onLoadMore (Bluesky's thread arrives whole, it has no more-comments partial).
@@ -181,7 +184,7 @@ internal fun PostPage(
     FloatingFrame(
         bottom = navigationBarBottom(),
         scroll = listState,
-        softEdge = true,
+        softEdge = false,
         top = {}
     ) { padding ->
         ConversationView(
