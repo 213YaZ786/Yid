@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -21,6 +22,7 @@ import com.yid.app.ui.theme.LocalDisplayPrefs
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -595,13 +597,7 @@ internal fun QuoteBlock(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                if (name.isBlank()) "@$handle" else "$name  @$handle",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            PostMeta(handle = handle, displayName = name)
             if (text.isNotBlank()) {
                 // The quoted text takes its own direction on the quote's width (point 55, TextDirection.kt#Content).
                 Text(
@@ -612,6 +608,69 @@ internal fun QuoteBlock(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+        }
+    }
+}
+
+// The quote's header as Bluesky's PostMeta lays out a quoted post's author (point 56, Frontr's point 86, LinkedOut's 72,
+// MTGA's 81; Bluesky's quote embed, src/components/Post/Embed/index.tsx, calls it with showAvatar and linkDisabled): the
+// name and the handle are two Texts in a row (a.flex_row, a.align_end), so each takes the direction of its own first
+// strong letter: an Arabic name reads from the right and "@handle" stays whole beside it, where one Text "name  @handle"
+// turned the whole line right to left. The name is measured first and never shrinks (a.flex_shrink_0) up to 70 % of the
+// row (maxWidth: '70%'), the handle takes the rest and shrinks first (flexShrink: 10), each on one line
+// (numberOfLines={1}) with an ellipsis. PostMeta writes the handle as the display name when there is none
+// (author.displayName || author.handle), then the handle again; here a blank name shows the handle alone, as the card's
+// own NameRow. NON_BREAKING_SPACE before the handle becomes a start padding, which turns with the layout's direction (a
+// space inside a left-to-right handle would sit on its far side in a right-to-left layout).
+// https://github.com/bluesky-social/social-app/blob/main/src/view/com/util/PostMeta.tsx#PostMeta
+// https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+// In Compose, the row is the card's NameRow (a Text then the one that shrinks, weight(1f, fill = false), each
+// maxLines = 1 with TextOverflow.Ellipsis, the style copied with its textDirection), and the 70 % is read from the
+// incoming constraints as androidx's sample reads maxHeight inside BoxWithConstraints.
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#NameRow
+// https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation-layout/samples/src/main/java/androidx/compose/foundation/layout/samples/BoxWithConstraintsSample.kt#BoxWithConstraintsSample
+// The style stays the quote's own (labelLarge in onSurfaceVariant, smaller than the card's): PostMeta's text_md,
+// font_semi_bold and t.atoms.text are what the card's own NameRow draws for its author.
+// Ported from Frontr's PostMeta (its local commit 99381ae), itself LinkedOut's (b8d21a0) and MTGA's (f56fa62).
+// not ported: onBeforePressAuthor (the whole quote is one tap that opens it, no profile cache to warm), onBeforePressPost
+// (same), PreviewableUserAvatar (showAvatar: QuotedPost keeps no avatar, Yiḍ's quote draws no face), ProfileBadges
+// (QuotedPost keeps no verification), TimeElapsed (QuotedPost keeps no date), forceLTR (bidi.ts wraps the name in U+202A
+// and U+202C, each Text takes TextDirection.Content instead), sanitizeDisplayName (a labelled quote is never drawn:
+// QuotedPost.sensitive shows "Hidden post"), sanitizeHandle (the parser gives the handle plain), ProfileHoverCard (no
+// hover on a phone), MaybeLinkText (linkDisabled: not a link of its own), memo (Compose skips an unchanged call itself)
+// not ported: Ltr, Rtl, ContentOrLtr, ContentOrRtl, Unspecified, valueOf, isSpecified, takeOrElse (the app needs Content
+// only; Compose resolves the rest itself)
+// not ported: NameRow (this file keeps its own, only its row of two Texts is taken), BoxWithConstraintsSample (its boxes;
+// only maxHeight read inside BoxWithConstraints is taken, as maxWidth)
+@Composable
+private fun PostMeta(handle: String, displayName: String, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content)
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    if (displayName.isBlank()) {
+        Text("@$handle", style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+        return
+    }
+    BoxWithConstraints(modifier) {
+        val maxNameWidth = maxWidth * 0.7f
+        // a.align_end meets the two on their baseline: an Arabic name's font is taller than the Latin handle's, so their
+        // bottoms would leave the handle lower than the name.
+        Row {
+            Text(
+                displayName,
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.alignByBaseline().widthIn(max = maxNameWidth)
+            )
+            Text(
+                "@$handle",
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.alignByBaseline().weight(1f, fill = false).padding(start = 4.dp)
+            )
         }
     }
 }
