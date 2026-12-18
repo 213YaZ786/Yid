@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.service.notification.StatusBarNotification
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -46,6 +47,13 @@ class NewPostNotifier(private val context: Context) {
 
     fun show(posts: List<Post>) {
         if (posts.isEmpty() || !canNotify()) return
+        // https://raw.githubusercontent.com/android/snippets/main/compose/snippets/src/main/java/com/example/compose/snippets/notifications/NotificationsSnippets.kt#showNotification
+        // not ported: ActivityCompat#requestPermissions TODO (platform: no activity to ask from)
+        if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
         ensureChannel()
         val manager = NotificationManagerCompat.from(context)
 

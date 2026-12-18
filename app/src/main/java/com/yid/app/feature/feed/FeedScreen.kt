@@ -210,6 +210,8 @@ fun FeedScreen(
     // name bar that came in once the header had scrolled away goes, with its scroll behaviour and its state, as
     // Frontr's FeedScreen has none. [onBack] stays for the navigation host.
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen
+    // The scaffold's padding stays unused: the list takes the insets itself, and using it would move the page.
+    @Suppress("UnusedMaterial3ScaffoldPaddingParameter")
     Scaffold(
         // The page's ground is painted under the whole app, see MainActivity.
         containerColor = Color.Transparent,

@@ -170,6 +170,8 @@ private fun YidNavHost(navController: NavHostController) {
     // which left a band of empty background above and below Home.
     // Transparent: the page's ground, with its ambient light when glass is
     // on, is painted once under the whole app, see MainActivity.
+    // The scaffold's padding stays unused: the screens take the insets themselves, and using it would move every page.
+    @Suppress("UnusedMaterial3ScaffoldPaddingParameter")
     Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { innerPadding ->
         // Owns the shared elements. A post's avatar flies from its card to the
         // opened post instead of one fading out while the other fades in. Only
