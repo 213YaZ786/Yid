@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import com.yid.app.ui.component.EmptyZone
 import com.yid.app.ui.component.PageGutter
+import com.yid.app.ui.glass.LocalGlass
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -147,7 +148,7 @@ internal fun DebugLogContent(
                     BoldButton(onClick = onCopy) { Text("Copy all") }
                     BoldButton(onClick = onSave) { Text("Save to Downloads") }
                     // Clear empties the log, so it reads in the error colour, last of the row.
-                    BoldButton(onClick = onClear) { Text("Clear", color = MaterialTheme.colorScheme.error) }
+                    BoldButton(onClick = onClear) { Text("Clear", color = LocalGlass.current?.errorTint ?: MaterialTheme.colorScheme.error) }
                 }
             }
 

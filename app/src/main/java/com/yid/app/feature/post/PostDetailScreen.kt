@@ -78,6 +78,7 @@ import com.yid.app.ui.component.MediaBlock
 import com.yid.app.ui.component.QuoteBlock
 import com.yid.app.ui.component.compactCount
 import com.yid.app.ui.component.contextLine
+import com.yid.app.ui.glass.LocalGlass
 import com.yid.app.ui.icon.YidIcons
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -377,7 +378,7 @@ private fun SectionLabel(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+        color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = PageGutter, end = PageGutter, top = 16.dp, bottom = 4.dp)
     )
 }

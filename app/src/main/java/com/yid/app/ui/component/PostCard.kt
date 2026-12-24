@@ -331,12 +331,18 @@ internal fun Avatar(
     sharedKey: String? = null
 ) {
     val shape = if (LocalDisplayPrefs.current.squareAvatars) RoundedCornerShape(size * 0.22f) else CircleShape
+    // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#Avatar
+    // A letter disc takes Material's avatar roles (ItemLeadingAvatarColor primaryContainer, ItemLeadingAvatarLabelColor
+    // onPrimaryContainer), so it stands out on a card where a neutral disc was lost. Under a picture the disc stays
+    // neutral, so a transparent picture is not tinted by the accent.
+    val itemLeadingAvatarColor = if (url != null) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primaryContainer
+    val itemLeadingAvatarLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
     Box(
         modifier = Modifier
             .size(size)
             .let { if (sharedKey != null) it.sharedPostElement("avatar-$sharedKey") else it }
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(itemLeadingAvatarColor),
         contentAlignment = Alignment.Center
     ) {
         if (url != null) {
@@ -353,14 +359,13 @@ internal fun Avatar(
             // https://android.googlesource.com/platform/packages/apps/Contacts/+/refs/heads/main/src/com/android/contacts/lettertiles/LetterTileDrawable.java#draw
             // so at 200 % text the letter stays inside its circle. Here the dp are given back as sp by dividing by the
             // font scale. not ported: drawLetterTile's centring on the glyph's exact bounds (sRect.exactCenterY), the
-            // line box centres the letter; avatarLetter (Reddit's "r/" and "u/" prefixes, Bluesky names have none);
-            // itemLeadingAvatarColor and itemLeadingAvatarLabelColor (Frontr's colour roles, outside this point).
+            // line box centres the letter; avatarLetter (Reddit's "r/" and "u/" prefixes, Bluesky names have none).
             val letter = (size.value * 0.67f / LocalDensity.current.fontScale).sp
             val mLetter = name.take(1).uppercase()
             Text(
                 mLetter,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = letter, lineHeight = letter),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = itemLeadingAvatarLabelColor
             )
         }
     }

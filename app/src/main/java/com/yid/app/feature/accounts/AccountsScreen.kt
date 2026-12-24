@@ -1,7 +1,9 @@
 package com.yid.app.feature.accounts
 
 import com.yid.app.ui.component.GlassSearchField
-import com.yid.app.ui.component.ZoneSurface
+import com.yid.app.ui.component.ItemLeadingAvatarSize
+import com.yid.app.ui.component.ListCapsule
+import com.yid.app.ui.glass.LocalGlass
 import com.yid.app.core.link.LinkCleaner
 import com.yid.app.ui.component.CleanLinkEffect
 import com.yid.app.ui.component.rememberHaptics
@@ -54,7 +56,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledTonalButton
@@ -420,7 +421,7 @@ fun AccountsScreen(
                     Text(
                         "People on Bluesky",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )
@@ -461,36 +462,16 @@ fun AccountsScreen(
     }
 }
 
+// The three rows of Accounts on the kit's ListCapsule, Dialer's Recents card.
+// https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/feature/recents/RecentsScreen.kt#CallLine
+// not ported: callBack, CallButton (platform: Dialer's calling classes are in no other app)
 @Composable
-private fun AccountCard(row: AccountRow, onClick: () -> Unit, onFile: (() -> Unit)?) {
-    ZoneSurface(
+internal fun AccountCard(row: AccountRow, onClick: () -> Unit, onFile: (() -> Unit)?) {
+    ListCapsule(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Avatar(url = row.avatarUrl, name = row.name ?: row.handle, size = 44.dp)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    row.name ?: "@${row.handle}",
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (row.name != null) {
-                    Text(
-                        "@${row.handle}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+        modifier = Modifier.fillMaxWidth(),
+        face = { Avatar(url = row.avatarUrl, name = row.name ?: row.handle, size = ItemLeadingAvatarSize) },
+        end = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     // Labelled by Bluesky, or asking for signed-in readers: none of its posts is shown, the row says why.
@@ -514,69 +495,66 @@ private fun AccountCard(row: AccountRow, onClick: () -> Unit, onFile: (() -> Uni
                 }
             }
         }
+    ) {
+        Text(
+            row.name ?: "@${row.handle}",
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (row.name != null) {
+            Text(
+                "@${row.handle}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
 @Composable
-private fun CandidateCard(handle: String, onOpen: () -> Unit, onFollow: () -> Unit) {
-    ZoneSurface(
+internal fun CandidateCard(handle: String, onOpen: () -> Unit, onFollow: () -> Unit) {
+    ListCapsule(
         onClick = onOpen,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
         accent = true,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
+        face = { Avatar(url = null, name = handle, size = ItemLeadingAvatarSize) },
+        end = { BoldButton(onClick = onFollow, filled = true) { Text("Follow") } }
     ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Avatar(url = null, name = handle, size = 44.dp)
-            // The handle alone: the card is the tap target, its zone says so (no "Tap to" line, point 48).
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "@$handle",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            BoldButton(onClick = onFollow, filled = true) { Text("Follow") }
-        }
+        // The handle alone: the card is the tap target, its zone says so (no "Tap to" line, point 48) and gives the
+        // text its colour.
+        Text(
+            "@$handle",
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
 @Composable
-private fun PersonCard(actor: Actor, onOpen: () -> Unit, onFollow: () -> Unit) {
-    ZoneSurface(
+internal fun PersonCard(actor: Actor, onOpen: () -> Unit, onFollow: () -> Unit) {
+    ListCapsule(
         onClick = onOpen,
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
+        face = { Avatar(url = actor.avatarUrl, name = actor.displayName ?: actor.handle, size = ItemLeadingAvatarSize) },
+        end = { BoldButton(onClick = onFollow) { Text("Follow") } }
     ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Avatar(url = actor.avatarUrl, name = actor.displayName ?: actor.handle, size = 44.dp)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    actor.displayName?.takeIf { it.isNotBlank() } ?: "@${actor.handle}",
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    "@${actor.handle}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            BoldButton(onClick = onFollow) { Text("Follow") }
-        }
+        Text(
+            actor.displayName?.takeIf { it.isNotBlank() } ?: "@${actor.handle}",
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            "@${actor.handle}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

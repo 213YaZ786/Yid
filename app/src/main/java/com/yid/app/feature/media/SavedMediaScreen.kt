@@ -44,6 +44,7 @@ import com.yid.app.ui.component.navigationBarBottom
 import com.yid.app.ui.component.EmptyZone
 import com.yid.app.ui.component.PageGutter
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.yid.app.ui.glass.LocalGlass
 import com.yid.app.ui.icon.YidIcons
 import org.koin.androidx.compose.koinViewModel
 
@@ -145,7 +146,7 @@ internal fun SavedMediaContent(
                     Text(
                         pluralStringResource(R.plurals.files, state.fileCount, state.fileCount) + ", " +Formatter.formatShortFileSize(context, state.totalBytes),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
                     )
