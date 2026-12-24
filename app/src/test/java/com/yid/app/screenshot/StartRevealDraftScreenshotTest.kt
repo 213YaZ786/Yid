@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,9 +61,10 @@ import com.yid.app.ui.component.SyncFrequency
 import com.yid.app.ui.component.startRevealHole
 import com.yid.app.ui.glass.LocalGlass
 import com.yid.app.ui.glass.glassGround
-import com.yid.app.ui.glass.rememberGlassLook
 import com.yid.app.ui.icon.YidIcons
-import com.yid.app.ui.theme.YidTheme
+import com.yid.app.YidSurface
+import com.yid.app.data.settings.Settings
+import com.yid.app.data.settings.ThemeMode
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -213,20 +213,15 @@ class StartRevealDraftScreenshotTest : ScreenshotBase() {
         compose.mainClock.autoAdvance = false
         compose.activity.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                YidTheme(darkTheme = night, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(
-                        LocalGlass provides look,
-                        LocalContentColor provides MaterialTheme.colorScheme.onBackground
-                    ) {
-                        Box(
-                            Modifier
-                                .testTag("stage")
-                                .fillMaxSize()
-                                .clipToBounds()
-                                .glassGround(look, MaterialTheme.colorScheme.background)
-                        ) { Reveal(go.value, state) }
-                    }
+                // The app's own frame, as MainActivity and ScreenshotBase draw it.
+                YidSurface(Settings(themeMode = if (night) ThemeMode.DARK else ThemeMode.LIGHT), dynamicColor = false) {
+                    Box(
+                        Modifier
+                            .testTag("stage")
+                            .fillMaxSize()
+                            .clipToBounds()
+                            .glassGround(LocalGlass.current, MaterialTheme.colorScheme.background)
+                    ) { Reveal(go.value, state) }
                 }
             }
         }

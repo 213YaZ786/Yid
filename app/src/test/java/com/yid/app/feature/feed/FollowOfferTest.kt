@@ -1,8 +1,6 @@
 package com.yid.app.feature.feed
 
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -10,9 +8,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yid.app.data.accounts.AccountStore
 import com.yid.app.di.appModule
-import com.yid.app.ui.glass.LocalGlass
-import com.yid.app.ui.glass.rememberGlassLook
-import com.yid.app.ui.theme.YidTheme
+import com.yid.app.YidSurface
+import com.yid.app.data.settings.Settings
+import com.yid.app.data.settings.ThemeMode
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import java.net.UnknownHostException
@@ -108,11 +106,8 @@ class FollowOfferTest {
         if (followed) GlobalContext.get().get<AccountStore>().add(HANDLE)
         compose.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                YidTheme(darkTheme = false, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                        FeedScreen(handle = HANDLE, onBack = {}, onOpenPost = {}, onOpenFeed = {})
-                    }
+                YidSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                    FeedScreen(handle = HANDLE, onBack = {}, onOpenPost = {}, onOpenFeed = {})
                 }
             }
         }

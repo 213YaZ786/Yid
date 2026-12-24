@@ -1,8 +1,6 @@
 package com.yid.app.ui.component
 
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -12,9 +10,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.yid.app.ui.glass.LocalGlass
-import com.yid.app.ui.glass.rememberGlassLook
-import com.yid.app.ui.theme.YidTheme
+import com.yid.app.YidSurface
+import com.yid.app.data.settings.Settings
+import com.yid.app.data.settings.ThemeMode
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -45,11 +43,8 @@ class AvatarLetterTest {
                 LocalInspectionMode provides true,
                 LocalDensity provides Density(density.density, fontScale)
             ) {
-                YidTheme(darkTheme = false, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                        Avatar(url = null, name = "ada.example.com", size = size)
-                    }
+                YidSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                    Avatar(url = null, name = "ada.example.com", size = size)
                 }
             }
         }

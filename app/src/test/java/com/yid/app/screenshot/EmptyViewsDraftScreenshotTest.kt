@@ -301,6 +301,7 @@ class EmptyViewsDraftScreenshotTest : ScreenshotBase() {
                         value = "",
                         onValueChange = {},
                         placeholder = "Search a name or paste a link",
+                        onCard = false,
                         leadingIcon = { Icon(YidIcons.Search, contentDescription = null) },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions.Default,
@@ -342,6 +343,7 @@ class EmptyViewsDraftScreenshotTest : ScreenshotBase() {
                     value = typed,
                     onValueChange = {},
                     placeholder = placeholder,
+                    onCard = false,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
                 )
                 if (line != null) {

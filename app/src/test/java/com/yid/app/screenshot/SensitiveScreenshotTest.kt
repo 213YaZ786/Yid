@@ -7,10 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
@@ -35,9 +32,9 @@ import com.yid.app.feature.post.PostPage
 import com.yid.app.feature.post.SensitivePost
 import com.yid.app.feature.post.ThreadState
 import com.yid.app.ui.component.PostCard
-import com.yid.app.ui.glass.LocalGlass
-import com.yid.app.ui.glass.rememberGlassLook
-import com.yid.app.ui.theme.YidTheme
+import com.yid.app.YidSurface
+import com.yid.app.data.settings.Settings
+import com.yid.app.data.settings.ThemeMode
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -211,11 +208,8 @@ class SensitiveScreenshotTest : ScreenshotBase() {
     @Test
     fun showOnTheRealCard() {
         compose.activity.setContent {
-            YidTheme(darkTheme = false, dynamicColor = false) {
-                val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                    Cards()
-                }
+            YidSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                Cards()
             }
         }
         compose.waitForIdle()

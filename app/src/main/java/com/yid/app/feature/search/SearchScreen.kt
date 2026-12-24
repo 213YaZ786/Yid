@@ -164,6 +164,7 @@ internal fun SearchContent(
                 value = typed,
                 onValueChange = onQueryChange,
                 placeholder = placeholder,
+                onCard = false,
                 leadingIcon = { Icon(YidIcons.Search, contentDescription = null) },
                 trailingIcon = {
                     if (typed.isNotEmpty()) {

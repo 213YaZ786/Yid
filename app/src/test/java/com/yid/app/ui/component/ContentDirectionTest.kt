@@ -2,8 +2,6 @@ package com.yid.app.ui.component
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
@@ -29,9 +27,9 @@ import com.yid.app.di.appModule
 import com.yid.app.feature.feed.ProfileHeader
 import com.yid.app.feature.post.PostPage
 import com.yid.app.feature.post.ThreadState
-import com.yid.app.ui.glass.LocalGlass
-import com.yid.app.ui.glass.rememberGlassLook
-import com.yid.app.ui.theme.YidTheme
+import com.yid.app.YidSurface
+import com.yid.app.data.settings.Settings
+import com.yid.app.data.settings.ThemeMode
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -134,13 +132,8 @@ class ContentDirectionTest {
     private fun show(direction: LayoutDirection = LayoutDirection.Ltr, content: @Composable () -> Unit) {
         compose.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                YidTheme(darkTheme = false, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(
-                        LocalGlass provides look,
-                        LocalContentColor provides MaterialTheme.colorScheme.onBackground,
-                        LocalLayoutDirection provides direction
-                    ) {
+                YidSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
                         content()
                     }
                 }

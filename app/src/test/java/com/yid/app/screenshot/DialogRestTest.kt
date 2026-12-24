@@ -4,13 +4,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.material3.Text
@@ -26,10 +20,9 @@ import com.yid.app.ui.component.MutedWordsDialog
 import com.yid.app.ui.component.QuietButton
 import com.yid.app.ui.component.ZoneAlertDialog
 import com.yid.app.ui.component.rememberDialogNameState
-import com.yid.app.ui.glass.LocalGlass
-import com.yid.app.ui.glass.glassGround
-import com.yid.app.ui.glass.rememberGlassLook
-import com.yid.app.ui.theme.YidTheme
+import com.yid.app.YidSurface
+import com.yid.app.data.settings.Settings
+import com.yid.app.data.settings.ThemeMode
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -168,13 +161,8 @@ class DialogRestTest : ScreenshotBase() {
      */
     private fun assertRests(conditionDescription: String, content: @Composable () -> Unit) {
         compose.activity.setContent {
-            YidTheme(darkTheme = false, dynamicColor = false) {
-                val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                    Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
-                        ReadableScroll { content() }
-                    }
-                }
+            YidSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                ReadableScroll { content() }
             }
         }
         // The dialog's window is added once the screen composes, in one of the main thread's next tasks: they run one by

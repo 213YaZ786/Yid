@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
@@ -75,9 +74,10 @@ import com.yid.app.ui.component.ZoneSurface
 import com.yid.app.ui.glass.LocalGlass
 import com.yid.app.ui.glass.glassGround
 import com.yid.app.ui.glass.glassZone
-import com.yid.app.ui.glass.rememberGlassLook
 import com.yid.app.ui.icon.YidIcons
-import com.yid.app.ui.theme.YidTheme
+import com.yid.app.YidSurface
+import com.yid.app.data.settings.Settings
+import com.yid.app.data.settings.ThemeMode
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
@@ -108,7 +108,7 @@ import org.robolectric.annotation.GraphicsMode
  * viewer, link card or document, and points 12 to 17 take the other kit pieces; the rows, the Clear icon and the small counts
  * are the second batch on the user's word), its private PersonAdd icon (YidIcons has it), MarkStandIn and MarkStandInAt
  * (Yiḍ's LoadingMark draws on Robolectric, held at one frame), the AnimatableAnimateToGenericsType port, and its own
- * rule and glass set-up beyond what [row] needs (ScreenshotBase's rule, YidTheme and rememberGlassLook are used).
+ * rule and glass set-up beyond what [row] needs (ScreenshotBase's rule and YidSurface are used).
  *
  * Not driven as in the app: Follow (FollowButton of feature/feed/ProfileHeader.kt is private, its layout redrawn here; the
  * press corner morph and the click are left out), the list footers (TimelineScreen.kt TimelineFooter and FeedScreen.kt's
@@ -144,22 +144,16 @@ class AnimationFilmstripDraftScreenshotTest : ScreenshotBase() {
         compose.mainClock.autoAdvance = false
         compose.activity.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                YidTheme(darkTheme = night, dynamicColor = false) {
-                    // The app's own look, quiet glass, as MainActivity and ScreenshotBase set it.
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(
-                        LocalGlass provides look,
-                        LocalContentColor provides MaterialTheme.colorScheme.onBackground
-                    ) {
-                        androidx.compose.runtime.key(picture) {
-                            Box(
-                                Modifier
-                                    .testTag("stage")
-                                    .size(width.dp, height.dp)
-                                    .clipToBounds()
-                                    .glassGround(look, MaterialTheme.colorScheme.background)
-                            ) { content(go.value) }
-                        }
+                // The app's own frame, as MainActivity and ScreenshotBase draw it.
+                YidSurface(Settings(themeMode = if (night) ThemeMode.DARK else ThemeMode.LIGHT), dynamicColor = false) {
+                    androidx.compose.runtime.key(picture) {
+                        Box(
+                            Modifier
+                                .testTag("stage")
+                                .size(width.dp, height.dp)
+                                .clipToBounds()
+                                .glassGround(LocalGlass.current, MaterialTheme.colorScheme.background)
+                        ) { content(go.value) }
                     }
                 }
             }

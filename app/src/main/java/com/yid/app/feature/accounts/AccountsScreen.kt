@@ -351,6 +351,7 @@ fun AccountsScreen(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = "Search people or paste a link",
+                    onCard = false,
                     leadingIcon = { Icon(YidIcons.Search, contentDescription = null) },
                     trailingIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
