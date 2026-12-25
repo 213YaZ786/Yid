@@ -316,10 +316,10 @@ fun TimelineScreen(
         AnimatedVisibility(
             visible = state.errors.isNotEmpty(),
             enter = fadeIn(motionScheme.defaultEffectsSpec()) +
-                scaleIn(motionScheme.defaultSpatialSpec(), initialScale = 0.6f) +
+                scaleIn(motionScheme.defaultSpatialSpec(), initialScale = 0.8f) +
                 expandHorizontally(motionScheme.defaultSpatialSpec()),
             exit = fadeOut(motionScheme.defaultEffectsSpec()) +
-                scaleOut(motionScheme.defaultSpatialSpec(), targetScale = 0.6f) +
+                scaleOut(motionScheme.defaultSpatialSpec(), targetScale = 0.8f) +
                 shrinkHorizontally(motionScheme.defaultSpatialSpec())
         ) {
             BannerAction(
@@ -340,7 +340,7 @@ fun TimelineScreen(
             AppBarWithSearch(
                 inputField = {
                     if (state.followedCount > 0) {
-                        SearchCapsuleHint(YidIcons.Search, listOf("Search saved posts"), onOpenSearch)
+                        SearchCapsuleHint(YidIcons.Search, listOf("Search saved posts", "Search"), onOpenSearch)
                     }
                 },
                 navigationIcon = feedSwitch,
@@ -363,6 +363,7 @@ fun TimelineScreen(
     // float over it (the refresh disc, the folder and back to top buttons)
     // to bend it.
     val look = LocalGlass.current
+    val motion = MaterialTheme.motionScheme
     val listBackdrop = rememberGlassBackdrop()
     // The page's ground is painted under the whole app, see MainActivity.
     Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { padding ->
@@ -412,7 +413,7 @@ fun TimelineScreen(
                             message = "",
                             actionLabel = "Try again",
                             onAction = { viewModel.refresh() },
-                            modifier = Modifier.fillParentMaxHeight(0.8f).animateItem()
+                            modifier = Modifier.fillParentMaxHeight(0.8f).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                         )
                     }
                 }
@@ -482,7 +483,7 @@ fun TimelineScreen(
                         item(key = "all-read") {
                             AllReadState(
                                 onShowRead = { viewModel.setHideRead(feed, false) },
-                                modifier = Modifier.fillParentMaxHeight(0.7f).animateItem()
+                                modifier = Modifier.fillParentMaxHeight(0.7f).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                             )
                         }
                     }
@@ -504,7 +505,7 @@ fun TimelineScreen(
                                 message = none.second,
                                 actionLabel = if (none.third) "Open Folders" else null,
                                 onAction = if (none.third) onOpenFolders else null,
-                                modifier = Modifier.fillParentMaxHeight(0.7f).animateItem()
+                                modifier = Modifier.fillParentMaxHeight(0.7f).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                             )
                         }
                     }
@@ -513,7 +514,7 @@ fun TimelineScreen(
                         // Posts arrive and merge while the list is on
                         // screen. Animating placement means a card slides
                         // into its row instead of teleporting.
-                        val row = Modifier.animateItem()
+                        val row = Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                         MutedPost(post, mutedWords, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
                             PostCard(
                                 post = post,
@@ -538,7 +539,7 @@ fun TimelineScreen(
                         TimelineFooter(
                             state = state,
                             onLoadMore = { viewModel.loadMore(manual = true) },
-                            modifier = Modifier.animateItem()
+                            modifier = Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                         )
                     }
                 }
@@ -596,7 +597,7 @@ private fun TimelineFooter(state: TimelineUiState, onLoadMore: () -> Unit, modif
     // its button, the button), so the list does not jump between them.
     // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/timeline/TimelineScreen.kt#TimelineScreen
     Box(
-        modifier = modifier.fillMaxWidth().animateContentSize(),
+        modifier = modifier.fillMaxWidth().animateContentSize(motionScheme.defaultSpatialSpec()),
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(

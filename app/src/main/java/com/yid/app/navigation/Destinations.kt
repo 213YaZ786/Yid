@@ -46,4 +46,22 @@ object Routes {
         val encoded = Uri.encode(id)
         return if (from.isNullOrBlank()) "post/$encoded" else "post/$encoded?from=${Uri.encode(from)}"
     }
+
+    const val QUOTES_PATTERN = "quotes/{id}"
+
+    /** The posts that quote the post [id], its AT URI encoded as [post] encodes it. */
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/navigation/Destinations.kt#post
+    // not ported: post (in app/src/main/java/com/yid/app/navigation/Destinations.kt#post)
+    fun quotes(id: String): String {
+        val encoded = Uri.encode(id)
+        return "quotes/$encoded"
+    }
+
+    const val PACK_PATTERN = "pack/{id}"
+
+    /** A starter pack or a list, [id] its AT URI. */
+    fun pack(id: String): String {
+        val encoded = Uri.encode(id)
+        return "pack/$encoded"
+    }
 }

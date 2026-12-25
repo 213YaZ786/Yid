@@ -111,6 +111,8 @@ fun PostDetailScreen(
     @Suppress("UNUSED_PARAMETER") onBack: () -> Unit,
     onOpenProfile: (String) -> Unit,
     onOpenPost: (Post) -> Unit,
+    /** The posts that quote this one, by its id. */
+    onOpenQuotes: (String) -> Unit,
     viewModel: PostDetailViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -145,7 +147,8 @@ fun PostDetailScreen(
                 shareLink = viewModel.shareLink(post),
                 replies = state.replies,
                 onSort = { viewModel.refresh(it) },
-                onRetrySort = { viewModel.refresh(state.replies.sort, retry = true) }
+                onRetrySort = { viewModel.refresh(state.replies.sort, retry = true) },
+                onOpenQuotes = { onOpenQuotes(post.id) }
             )
             state.missing -> {
                 val error = (state.thread as? ThreadState.Failed)?.error
@@ -198,7 +201,8 @@ internal fun PostPage(
     shareLink: String,
     replies: RepliesUiState = RepliesUiState(),
     onSort: (ReplySort) -> Unit = {},
-    onRetrySort: () -> Unit = {}
+    onRetrySort: () -> Unit = {},
+    onOpenQuotes: () -> Unit = {}
 ) {
     FloatingFrame(
         bottom = navigationBarBottom(),
@@ -217,7 +221,8 @@ internal fun PostPage(
             shareLink = shareLink,
             replies = replies,
             onSort = onSort,
-            onRetrySort = onRetrySort
+            onRetrySort = onRetrySort,
+            onOpenQuotes = onOpenQuotes
         )
     }
 }
@@ -238,7 +243,8 @@ private fun ConversationView(
     shareLink: String,
     replies: RepliesUiState = RepliesUiState(),
     onSort: (ReplySort) -> Unit = {},
-    onRetrySort: () -> Unit = {}
+    onRetrySort: () -> Unit = {},
+    onOpenQuotes: () -> Unit = {}
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
@@ -305,7 +311,8 @@ private fun ConversationView(
                 showCounts = settings.showCounts,
                 onOpenProfile = onOpenProfile,
                 onOpenMedia = { index -> viewing = post to index },
-                shareLink = shareLink
+                shareLink = shareLink,
+                onOpenQuotes = onOpenQuotes
             )
         }
 
@@ -468,7 +475,8 @@ private fun PostBody(
     showCounts: Boolean,
     onOpenProfile: (String) -> Unit,
     onOpenMedia: (Int) -> Unit,
-    shareLink: String
+    shareLink: String,
+    onOpenQuotes: () -> Unit
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -600,6 +608,11 @@ private fun PostBody(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, if (oneHandedMode == OneHandedMode.START) Alignment.Start else Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Who quoted it, only when someone did, its count in its name for TalkBack.
+                val quoteCount = post.stats?.quotes ?: 0
+                if (quoteCount > 0) BoldIconButton(onClick = onOpenQuotes) {
+                    Icon(YidIcons.Quote, contentDescription = "${compactCount(quoteCount)} ${pluralStringResource(R.plurals.post_quotes, quoteCount)}")
+                }
                 // Share and copy hand out the post's bsky.app address.
                 BoldIconButton(onClick = { share(context, shareLink) }) {
                     Icon(YidIcons.Share, contentDescription = "Share")

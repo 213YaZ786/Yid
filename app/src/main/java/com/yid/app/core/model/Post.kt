@@ -231,3 +231,13 @@ data class Conversation(
 enum class ReplySort(val query: String) {
     TOP("top"), NEWEST("newest"), OLDEST("oldest")
 }
+
+/** The orders getQuotes gives the quotes of a post in, Top first as Bluesky's own tabs. [query] is its `sort`. */
+// https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/post-quotes.ts#L18-L21
+enum class QuotesSort(val query: String) {
+    TOP("top"), LATEST("latest")
+}
+
+/** One page of the posts that quote a post, from getQuotes, and where the next one starts. */
+// https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/post-quotes.ts#L66-L77
+data class QuotesPage(val posts: List<Post>, val cursor: String?)

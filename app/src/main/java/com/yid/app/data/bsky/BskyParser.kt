@@ -14,7 +14,9 @@ import com.yid.app.core.model.Post
 import com.yid.app.core.model.PostKind
 import com.yid.app.core.model.PostStats
 import com.yid.app.core.model.ProfileStats
+import com.yid.app.core.model.AccountPack
 import com.yid.app.core.model.QuotedPost
+import com.yid.app.core.model.QuotesPage
 import com.yid.app.core.model.ReplySort
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -22,6 +24,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import java.text.BreakIterator
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -711,6 +714,118 @@ internal object BskyParser {
             Label(src = did, uri = uri, `val` = value, neg = false)
         }
 
+    /** One page of the posts that quote a post, from getQuotes. Null when the answer has not that shape. */
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/post-quotes.ts#selectPostQuotes
+    // A quote its author's post was detached from no longer shows the post it quotes, so it is not one of its quotes.
+    // removeDuplicateQuotes runs over every page read so far, in the page's own state.
+    fun selectPostQuotes(quotesJson: String): QuotesPage? {
+        val data = obj(quotesJson) ?: return null
+        val page = data["posts"] as? JsonArray ?: return null
+        val posts = page.take(MAX_QUOTES).mapNotNull { it as? JsonObject }.filter { post ->
+            val embed = post.obj("embed")
+            !(embed?.text("\$type") == EMBED_RECORD && embed.obj("record")?.text("\$type") == VIEW_DETACHED)
+        }
+        return QuotesPage(posts.mapNotNull(::postView), data.cursor())
+    }
+
+    /** A starter pack without its accounts, from getStarterPack. Null when it has no name or no list of accounts. */
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/StarterPack/StarterPackScreen.tsx#L150-L160
+    fun starterPack(packJson: String): AccountPack? {
+        val starterPack = obj(packJson)?.obj("starterPack") ?: return null
+        val record = starterPack.obj("record") ?: return null
+        val list = starterPack.obj("list")?.text("uri") ?: return null
+        return accountPack(starterPack, record.text("name"), record.text("description"), list, record)
+    }
+
+    /** One page of a list, from getList: the list itself, its accounts in its own order, null for each one left out. */
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/list-members.ts#getAllListMembers
+    // not ported: getAllListMembers (platform: the walk over the pages is BskyApi's, a parser reads one)
+    internal class ListMembers(val list: AccountPack, val items: List<Actor?>, val cursor: String?)
+
+    fun getListMembers(listJson: String, remaining: Int): ListMembers? {
+        val res = obj(listJson) ?: return null
+        val list = res.obj("list") ?: return null
+        val items = res["items"] as? JsonArray ?: return null
+        val uri = list.text("uri") ?: return null
+        val pack = accountPack(list, list.text("name"), list.text("description"), uri, null) ?: return null
+        val listItems = items.take(remaining).map { p -> (p as? JsonObject)?.let(::listItem) }
+        return ListMembers(pack, listItems, res.cursor())
+    }
+
+    /** The answer of resolveHandle, null when it holds no DID. */
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/resolve-uri.ts#L34-L42
+    fun resolvedDid(resolveJson: String): String? =
+        obj(resolveJson)?.text("did")?.takeIf { did -> did.startsWith("did:") && BskyLink.isActor(did) }
+
+    /**
+     * An account of a list, or null when it is not one to offer: labelled, asking for signed-in readers, out of the pack
+     * by its own choice, a labeler and not a person, or without a handle that leads to it.
+     */
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/components/StarterPack/Main/ProfilesList.tsx#L54-L58
+    private fun listItem(p: JsonObject): Actor? {
+        val subject = p.obj("subject") ?: return null
+        if (p.flag("subjectOptedOut") || subject.obj("associated")?.flag("labeler") == true) return null
+        return actor(subject)?.takeUnless { it.sensitive || it.signedInOnly }
+    }
+
+    /** [actors] for one profile, its handle passing BskyLink's rule for one since it is stored and asked for again. */
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/data/bsky/BskyParser.kt#actors
+    // not ported: actors (in app/src/main/java/com/yid/app/data/bsky/BskyParser.kt#actors)
+    private fun actor(actor: JsonObject): Actor? {
+        val handle = actor.text("handle") ?: return null
+        if (handle == HANDLE_INVALID || handle.startsWith("did:") || !BskyLink.isActor(handle)) return null
+        val account = decideAccount(actor)
+        return Actor(
+            handle = handle, displayName = actor.text("displayName")?.let { oneLine(it) }, avatarUrl = actor.text("avatar")?.let(::thumbnail),
+            description = null, verified = isVerified(actor),
+            sensitive = account.sensitive, signedInOnly = account.signedInOnly
+        )
+    }
+
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/StarterPack/StarterPackScreen.tsx#L397-L428
+    private fun accountPack(starterPack: JsonObject, name: String?, description: String?, list: String, record: JsonObject?): AccountPack? {
+        val title = name?.let { oneLine(it) } ?: return null
+        val creator = starterPack.obj("creator")?.let(::actor)
+        val richText = description?.trim()?.takeIf { it.isNotEmpty() }?.let { enforceLen(it, MAX_PACK_DESCRIPTION) }
+        val moderation = decideUserList(starterPack, record)
+        return AccountPack(
+            displayName = title, creator = creator, bio = richText, list = list,
+            sensitive = moderation.sensitive, signedInOnly = moderation.signedInOnly
+        )
+    }
+
+    /** The labels on a list or a starter pack, its record's own, and its creator's, as one decision. */
+    // https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/src/moderation/subjects/user-list.ts#decideUserList
+    // decideAccount above reads the creator's profile labels too, and setIsMe has no one to name: a reader has no account.
+    private fun decideUserList(subject: JsonObject, record: JsonObject?, opts: ModerationOpts = LOGGED_OUT_OPTS): ModerationDecision {
+        val acc = ModerationDecision()
+        val creator = subject.obj("creator")
+        val uri = subject.text("uri").orEmpty()
+        val creatorDid = creator?.text("did") ?: uri.removePrefix("at://").substringBefore('/')
+        acc.setDid(creatorDid)
+        for (label in labelsOf(subject) + selfLabelsOf(record, creatorDid, uri)) {
+            acc.addLabel("content", label, opts)
+        }
+        return decideAccount(creator, acc, opts)
+    }
+
+    private fun oneLine(str: String): String? = enforceLen(str.replace(BLANKS, " ").trim(), MAX_PACK_NAME).takeIf { it.isNotEmpty() }
+
+    /** [str] cut at [len] characters as a reader counts them, so an emoji or an accent is never cut in two. */
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/lib/strings/helpers.ts#enforceLen
+    // Its ellipsis is never asked for here, so its two ends are not told apart.
+    internal fun enforceLen(str: String, len: Int): String {
+        if (str.length <= len) return str
+        // One character on screen can hold many: the text looked at is capped too.
+        val slice = str.take(len * 10)
+        val boundary = BreakIterator.getCharacterInstance(Locale.ROOT)
+        boundary.setText(slice)
+        val end = boundary.next(len)
+        return if (end == BreakIterator.DONE) slice else slice.substring(0, end)
+    }
+
+    private fun JsonObject.cursor(): String? = text("cursor")?.takeIf { it.length <= MAX_CURSOR }
+
     private fun obj(text: String): JsonObject? = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
     private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
     private fun JsonObject.array(key: String): List<JsonElement> = (this[key] as? JsonArray).orEmpty()
@@ -731,7 +846,21 @@ internal object BskyParser {
 
     /** The most items read from one thread: more than ten levels of the page's own requests hold, never a list without end. */
     private const val MAX_THREAD_ITEMS = 500
-    private const val REASON_REPOST ="app.bsky.feed.defs#reasonRepost"
+    /** The most posts read from one page of quotes, over the 30 asked for: never a list without end. */
+    private const val MAX_QUOTES = 100
+
+    /** Longer than any cursor the service gives: a longer one is not sent back. */
+    private const val MAX_CURSOR = 2_048
+
+    /** A pack's name on one line, and its description, no longer than Bluesky lets them be written. */
+    private const val MAX_PACK_NAME = 64
+    private const val MAX_PACK_DESCRIPTION = 300
+
+    /** What a handle that no longer leads to its account reads as. */
+    private const val HANDLE_INVALID = "handle.invalid"
+    private val BLANKS = Regex("\\s+")
+    private const val VIEW_DETACHED = "app.bsky.embed.record#viewDetached"
+    private const val REASON_REPOST = "app.bsky.feed.defs#reasonRepost"
     private const val REASON_PIN = "app.bsky.feed.defs#reasonPin"
     private const val FACET_LINK = "app.bsky.richtext.facet#link"
     private const val FACET_MENTION = "app.bsky.richtext.facet#mention"

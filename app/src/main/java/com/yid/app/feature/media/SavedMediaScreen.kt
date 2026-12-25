@@ -30,6 +30,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -254,6 +256,8 @@ private fun Cell(cell: SavedCell, modifier: Modifier = Modifier, onOpen: () -> U
             .aspectRatio(1f)
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            // The kind on the cell itself: a media without a picture yet still says what a tap opens.
+            .semantics { contentDescription = if (cell.video) "Video" else "Photo" }
             .clickable(onClick = onOpen),
         contentAlignment = Alignment.Center
     ) {
@@ -268,7 +272,7 @@ private fun Cell(cell: SavedCell, modifier: Modifier = Modifier, onOpen: () -> U
         if (cell.video) {
             Icon(
                 YidIcons.Play,
-                contentDescription = "Video",
+                contentDescription = null,
                 tint = if (cell.thumb != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(28.dp)
             )

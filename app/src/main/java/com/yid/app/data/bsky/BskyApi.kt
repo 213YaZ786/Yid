@@ -3,9 +3,13 @@ package com.yid.app.data.bsky
 import com.yid.app.core.common.AppError
 import com.yid.app.core.common.Outcome
 import com.yid.app.core.debug.RequestLog
+import com.yid.app.core.link.BskyLink
+import com.yid.app.core.model.AccountPack
 import com.yid.app.core.model.Actor
 import com.yid.app.core.model.Conversation
 import com.yid.app.core.model.Feed
+import com.yid.app.core.model.QuotesPage
+import com.yid.app.core.model.QuotesSort
 import com.yid.app.core.model.ReplySort
 import com.yid.app.core.network.ErrorMapper
 import com.yid.app.core.network.HostThrottle
@@ -103,6 +107,95 @@ class BskyApi(
             is Outcome.Failure -> read
         }
 
+    /**
+     * A page of the posts that quote the post [resolvedUri], in the order [quoteSort]. The address must name its author
+     * by DID, as every post id does: with a handle the service answers an empty list (checked 2026-12-24).
+     */
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/post-quotes.ts#L66-L73
+    suspend fun quotes(resolvedUri: String, quoteSort: QuotesSort, cursor: String? = null): Outcome<QuotesPage> {
+        val query = buildString {
+            append("app.bsky.feed.getQuotes?uri=").append(enc(resolvedUri)).append("&limit=").append(PAGE_SIZE)
+            append("&sort=").append(quoteSort.query)
+            if (cursor != null) append("&cursor=").append(enc(cursor))
+        }
+        return when (val data = get(query, RequestLog.Kind.THREAD)) {
+            is Outcome.Success -> BskyParser.selectPostQuotes(data.value)?.let { Outcome.Success(it) }
+                ?: Outcome.Failure(AppError.ServerError(HOST, 0))
+            is Outcome.Failure -> data
+        }
+    }
+
+    /**
+     * A starter pack or a list with its accounts, at most [STARTER_PACK_MAX_SIZE] of them, those the app never shows
+     * left out and counted. A pack labelled, or of a creator labelled or asking for signed-in readers, comes back
+     * without its accounts, which are then never asked for.
+     */
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/StarterPack/StarterPackScreen.tsx#L133-L160
+    suspend fun pack(link: BskyLink.Pack): Outcome<AccountPack> {
+        val starterPack = when (link) {
+            is BskyLink.StarterPack -> when (val read = get("app.bsky.graph.getStarterPack?starterPack=${enc(link.atUri)}", RequestLog.Kind.LIST)) {
+                is Outcome.Success -> BskyParser.starterPack(read.value) ?: return Outcome.Failure(AppError.ServerError(HOST, 0))
+                is Outcome.Failure -> return read
+            }
+            is BskyLink.AccountList -> null
+        }
+        if (starterPack != null && starterPack.neverShown) return Outcome.Success(starterPack)
+        // The address of the list comes from the answer: it is asked for only when it names a list.
+        val list = if (starterPack == null) link else BskyLink.packFromAtUri(starterPack.list) as? BskyLink.AccountList
+            ?: return Outcome.Failure(AppError.ServerError(HOST, 0))
+        val did = when (val resolved = resolveDid(list.name)) {
+            is Outcome.Success -> resolved.value
+            is Outcome.Failure -> return resolved
+        }
+        val members = when (val read = getAllListMembers(BskyLink.AccountList(did, list.rkey).atUri)) {
+            is Outcome.Success -> read.value
+            is Outcome.Failure -> return read
+        }
+        if (members.list.neverShown) return Outcome.Success(members.list)
+        // The newest account of a list comes first: turned round, they stand in the order they were chosen.
+        val accounts = members.items.filterNotNull().asReversed().distinctBy { it.handle.lowercase() }
+        return Outcome.Success((starterPack ?: members.list).copy(accounts = accounts, leftOut = members.items.count { it == null }))
+    }
+
+    /** The DID of a handle, which getList needs: with a handle it answers an error of its own (checked 2026-12-24). */
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/resolve-uri.ts#L26-L42
+    private suspend fun resolveDid(didOrHandle: String): Outcome<String> {
+        // Just return the did if it's already one
+        if (didOrHandle.startsWith("did:")) return Outcome.Success(didOrHandle)
+        return when (val data = get("com.atproto.identity.resolveHandle?handle=${enc(didOrHandle)}", RequestLog.Kind.LIST, didOrHandle)) {
+            is Outcome.Success -> BskyParser.resolvedDid(data.value)?.let { Outcome.Success(it) }
+                ?: Outcome.Failure(AppError.ServerError(HOST, 0))
+            // A handle nobody has is refused as a bad request: its pack is gone with it.
+            is Outcome.Failure -> if (data.error is AppError.ClientRefused) Outcome.Failure(AppError.AccountNotFound(didOrHandle)) else data
+        }
+    }
+
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/list-members.ts#getAllListMembers
+    // A cursor seen before is an error as there, and so is a list still going on after [MAX_LIST_PAGES] pages: an answer
+    // from outside never chooses how many requests are made.
+    private suspend fun getAllListMembers(uri: String): Outcome<BskyParser.ListMembers> {
+        var cursor: String? = null
+        var list: AccountPack? = null
+        val listItems = mutableListOf<Actor?>()
+        val seenCursors = HashSet<String>()
+        do {
+            val remaining = STARTER_PACK_MAX_SIZE - listItems.size
+            val query = "app.bsky.graph.getList?list=${enc(uri)}&limit=${minOf(100, remaining)}" + cursor?.let { "&cursor=${enc(it)}" }.orEmpty()
+            val res = when (val read = get(query, RequestLog.Kind.LIST)) {
+                is Outcome.Success -> BskyParser.getListMembers(read.value, remaining) ?: return Outcome.Failure(AppError.ServerError(HOST, 0))
+                is Outcome.Failure -> return read
+            }
+            val first = list ?: res.list.also { list = it }
+            if (first.neverShown) return Outcome.Success(BskyParser.ListMembers(first, emptyList(), null))
+            listItems += res.items
+            cursor = res.cursor
+            if (cursor != null && listItems.size < STARTER_PACK_MAX_SIZE && (!seenCursors.add(cursor) || seenCursors.size >= MAX_LIST_PAGES)) {
+                return Outcome.Failure(AppError.ServerError(HOST, 0))
+            }
+        } while (cursor != null && listItems.size < STARTER_PACK_MAX_SIZE)
+        return list?.let { Outcome.Success(BskyParser.ListMembers(it, listItems, null)) } ?: Outcome.Failure(AppError.ServerError(HOST, 0))
+    }
+
     private suspend fun get(path: String, kind: RequestLog.Kind, handle: String? = null): Outcome<String> =
         withContext(Dispatchers.IO) {
             val url = "https://$HOST/xrpc/$path"
@@ -139,6 +232,11 @@ class BskyApi(
         const val HOST = "public.api.bsky.app"
         private const val PAGE_SIZE = 30
         private const val SEARCH_SIZE = 12
+
+        // The most accounts Bluesky puts in a starter pack, kept for a list too, and the pages they may come in.
+        // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/list-members.ts#STARTER_PACK_MAX_SIZE
+        private const val STARTER_PACK_MAX_SIZE = 150
+        private const val MAX_LIST_PAGES = 10
         private const val GONE = "This post is gone or hidden from logged out readers"
 
         // Bluesky's linear view: ten levels under the post, one answer to each reply.

@@ -130,7 +130,7 @@ class EmptyViewsDraftScreenshotTest : ScreenshotBase() {
         compose.onAllNodesWithText("Follow").onFirst().performClick()
         awaiting("This account is marked sensitive")()
     }, phoneOnly = true) {
-        AccountsScreen(onOpenFeed = {}, onOpenFolders = {})
+        AccountsScreen(onOpenFeed = {}, onOpenPack = {}, onOpenFolders = {})
     }
 
     private val last = Post(
@@ -190,12 +190,12 @@ class EmptyViewsDraftScreenshotTest : ScreenshotBase() {
 
     @Test
     fun accountsNone() = capture("empty_views_accounts_none_draft", interact = awaiting("No accounts yet")) {
-        AccountsScreen(onOpenFeed = {}, onOpenFolders = {})
+        AccountsScreen(onOpenFeed = {}, onOpenPack = {}, onOpenFolders = {})
     }
 
     @Test
     fun accountsNoneEdge() = captureEdge("empty_views_accounts_none_draft", interact = awaiting("No accounts yet")) {
-        AccountsScreen(onOpenFeed = {}, onOpenFolders = {})
+        AccountsScreen(onOpenFeed = {}, onOpenPack = {}, onOpenFolders = {})
     }
 
     @Test

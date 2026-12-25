@@ -1,11 +1,15 @@
 New
-A new background and account cards, as in our other apps.
-Smoother animations and a soft fade under page titles.
-The screen stays on during a video.
-Unplugging headphones pauses it.
-Settings brings the section you open into view.
+See who quoted a post.
+Follow a starter pack or a list at once.
+Read an author's whole thread, and replies in the order you choose.
+Muted words work on every page.
+Hide an account's reposts or quotes.
+Copy a post's text.
+A Left-handed mode.
+A new background and account cards.
 
 Fixes
 No text stays black at night.
-A video with sound pauses your music, a muted one leaves it playing.
-The double tap's 10 s shows on the side you tap, clear of the buttons.
+The screen stays on during a video, and unplugging headphones pauses it.
+A muted video leaves your music playing.
+The double tap's 10 s shows on the side you tap.

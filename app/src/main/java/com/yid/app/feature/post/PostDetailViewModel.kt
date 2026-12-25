@@ -178,8 +178,10 @@ internal object RecentPosts {
     fun get(id: String): Post? = posts[id]
 
     @Synchronized
-    fun remember(conversation: Conversation) {
-        (conversation.ancestors + listOfNotNull(conversation.main) + conversation.continuation +
-            conversation.replies.flatten()).forEach { posts[it.id] = it }
-    }
+    fun remember(conversation: Conversation) = remember(
+        conversation.ancestors + listOfNotNull(conversation.main) + conversation.continuation + conversation.replies.flatten()
+    )
+
+    @Synchronized
+    fun remember(shown: List<Post>) = shown.forEach { posts[it.id] = it }
 }

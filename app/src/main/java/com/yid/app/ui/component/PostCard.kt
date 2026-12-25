@@ -1,6 +1,7 @@
 package com.yid.app.ui.component
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.combinedClickable
@@ -290,7 +291,12 @@ private fun ContentHiderActive(
     if (override) {
         // Animated.View entering FadeIn, on the theme's expressive effects spring as FeedScreen's footer.
         val entering = remember { MutableTransitionState(false).apply { targetState = true } }
-        AnimatedVisibility(visibleState = entering, enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()), modifier = style) {
+        AnimatedVisibility(
+            visibleState = entering,
+            enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit = ExitTransition.None,
+            modifier = style
+        ) {
             Column(verticalArrangement = childContainerStyle) { children() }
         }
         return
@@ -315,9 +321,7 @@ private fun ContentHiderActive(
             modifier = Modifier.clearAndSetSemantics { contentDescription = "$labelName, hidden" }
         )
         if (!modui.noOverride) {
-            BoldButton(onClick = onPress, modifier = Modifier.semantics { contentDescription = "Show" }) {
-                Text("Show", modifier = Modifier.clearAndSetSemantics { })
-            }
+            BoldButton(onClick = onPress) { Text("Show") }
         }
     }
 }
@@ -470,11 +474,7 @@ private fun HeldMedia(type: MediaType, modifier: Modifier) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            when (type) {
-                MediaType.PHOTO -> "Photo"
-                MediaType.GIF -> "GIF"
-                MediaType.VIDEO -> "Video"
-            },
+            mediaName(type),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -485,6 +485,14 @@ private fun HeldMedia(type: MediaType, modifier: Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+// HeldMedia's words for a kind, taken out of it so TalkBack says them for a picture without a description.
+// https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/ui/component/PostCard.kt#HeldMedia
+private fun mediaName(type: MediaType): String = when (type) {
+    MediaType.PHOTO -> "Photo"
+    MediaType.GIF -> "GIF"
+    MediaType.VIDEO -> "Video"
 }
 
 @Composable
@@ -520,7 +528,8 @@ internal fun MediaBlock(post: Post, onDownload: (MediaItem) -> Unit, onOpen: (In
                     val source = rememberMediaSource(post.id, index, item)
                     AsyncImage(
                         model = source.preview,
-                        contentDescription = item.altText,
+                        // Without a description from its author, the kind: the tap target always has a name.
+                        contentDescription = item.altText?.takeIf { it.isNotBlank() } ?: mediaName(item.type),
                         contentScale = ContentScale.FillWidth,
                         modifier = Modifier.fillMaxWidth().aspectRatio(ratio)
                     )

@@ -13,6 +13,7 @@ import com.yid.app.ui.component.QuietButton
 import com.yid.app.ui.component.ZoneAlertDialog
 import com.yid.app.ui.component.ItemLeadingAvatarSize
 import com.yid.app.ui.component.ListCapsule
+import com.yid.app.ui.component.WholeText
 import com.yid.app.ui.glass.LocalGlass
 import com.yid.app.core.link.LinkCleaner
 import com.yid.app.ui.component.CleanLinkEffect
@@ -89,6 +90,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yid.app.core.link.BskyLink
 import com.yid.app.ui.component.Avatar
 import com.yid.app.ui.component.relativeTime
 import com.yid.app.ui.icon.YidIcons
@@ -104,6 +106,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun AccountsScreen(
     onOpenFeed: (String) -> Unit,
+    onOpenPack: (BskyLink.Pack) -> Unit,
     onOpenFolders: () -> Unit,
     /** Raised by a tap on this tab while it is shown: the list goes back to its top (YidApp's go). */
     scrollToTop: Int = 0,
@@ -185,6 +188,14 @@ fun AccountsScreen(
         onOpenFeed(handle)
     }
 
+    // A link to a starter pack or a list opens its page, as open above does for a profile:
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/accounts/AccountsScreen.kt#open
+    val pack = AccountsViewModel.asPack(query)
+    fun open(link: BskyLink.Pack) {
+        focus.clearFocus()
+        onOpenPack(link)
+    }
+
     // A detour link in the field, from a search engine or another site,
     // becomes the address it stands for; a pasted one then opens like any
     // other paste.
@@ -196,6 +207,7 @@ fun AccountsScreen(
             if (openWhenClean) {
                 openWhenClean = false
                 AccountsViewModel.asHandle(clean)?.let { open(it) }
+                AccountsViewModel.asPack(clean)?.let { open(it) }
             }
         },
         onUnreadable = {
@@ -231,7 +243,9 @@ fun AccountsScreen(
             focus.clearFocus()
             return
         }
-        AccountsViewModel.asHandle(text)?.let { open(it) } ?: focus.clearFocus()
+        AccountsViewModel.asHandle(text)?.let { open(it) }
+            ?: AccountsViewModel.asPack(text)?.let { open(it) }
+            ?: focus.clearFocus()
     }
 
     // The field's keyboard action and its two buttons, shared by the capsule's field and the lone field.
@@ -245,6 +259,7 @@ fun AccountsScreen(
     // not ported: open (LinkedOut's takes a kind too; Bluesky has one kind of account)
     val searchActions = KeyboardActions(onSearch = {
         when {
+            pack != null -> open(pack)
             candidate != null && !alreadyFollowed -> open(candidate)
             visible.size == 1 -> open(visible.first().handle)
             else -> focus.clearFocus()
@@ -306,7 +321,8 @@ fun AccountsScreen(
                                 // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/accounts/AccountsScreen.kt#AccountsScreen
                                 hints = if (inFolder.isEmpty()) listOf("Search or open a handle", "Search") else listOf(
                                     pluralStringResource(R.plurals.search_accounts_or_handle, inFolder.size, inFolder.size),
-                                    pluralStringResource(R.plurals.search_accounts, inFolder.size, inFolder.size)
+                                    pluralStringResource(R.plurals.search_accounts, inFolder.size, inFolder.size),
+                                    "Search"
                                 ),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = searchActions
@@ -409,6 +425,7 @@ fun AccountsScreen(
             // A pasted account whose profile, read at the Follow tap, is labelled, asks for signed-in readers, or could
             // not be read: its line takes the card's place (AccountsViewModel.follow).
             val refusedLine = followRefused?.takeIf { it.first.equals(candidate, ignoreCase = true) }?.second
+            if (pack != null) item(key = "pack") { PackCard(link = pack, onOpen = { open(pack) }) }
             if (candidate != null && !alreadyFollowed && (candidateHidden != null || refusedLine != null)) {
                 item(key = "candidate-hidden") {
                     Hint(
@@ -478,8 +495,8 @@ fun AccountsScreen(
                 }
             }
 
-            if (rows.isEmpty() && trimmed.isEmpty()) {
-                item(key = "empty") { EmptyState(Modifier.fillParentMaxHeight(0.7f)) }
+            if (pack == null && rows.isEmpty() && trimmed.isEmpty()) {
+                item(key = "empty"){ EmptyState(Modifier.fillParentMaxHeight(0.7f)) }
             } else if (folder != null && inFolder.isEmpty() && trimmed.isEmpty()) {
                 // Each state says its own words (requests.md point 38): a folder with no account.
                 item(key = "folder-empty") {
@@ -541,7 +558,7 @@ internal fun AccountCard(
                     if (onFile != null) {
                         AssistChip(
                             onClick = { if (onTap != null) onFile() },
-                            label = { Text(row.folder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            label = { WholeText(row.folder, style = MaterialTheme.typography.labelLarge) },
                             leadingIcon = { Icon(YidIcons.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             modifier = Modifier.widthIn(max = 140.dp)
                         )
@@ -549,12 +566,8 @@ internal fun AccountCard(
                 }
             }
         ) {
-            Text(
-                row.name ?: "@${row.handle}",
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            // The name whole on the lines it needs, as CallLine's.
+            WholeText(row.name ?: "@${row.handle}", style = MaterialTheme.typography.titleMedium)
             if (row.name != null) {
                 Text(
                     "@${row.handle}",
@@ -601,30 +614,45 @@ internal fun CandidateCard(handle: String, onOpen: () -> Unit, onFollow: () -> U
     ) {
         // The handle alone: the card is the tap target, its zone says so (no "Tap to" line, point 48) and gives the
         // text its colour.
-        Text(
-            "@$handle",
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        WholeText("@$handle", style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** A link to a starter pack or a list in the field: a tap opens its page. */
+// https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/accounts/AccountsScreen.kt#CandidateCard
+// not ported: CandidateCard (in app/src/main/java/com/yid/app/feature/accounts/AccountsScreen.kt#CandidateCard)
+@Composable
+internal fun PackCard(link: BskyLink.Pack, onOpen: () -> Unit) {
+    ListCapsule(
+        onClick = onOpen,
+        accent = true,
+        modifier = Modifier.fillMaxWidth(),
+        end = { Icon(YidIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(24.dp)) }
+    ) {
+        WholeText(if (link is BskyLink.StarterPack) "Starter pack" else "List", style = MaterialTheme.typography.titleMedium)
+        // A DID says nothing to a reader.
+        if (!link.name.startsWith("did:")) WholeText("@${link.name}", style = MaterialTheme.typography.bodyMedium)
     }
 }
 
 @Composable
-internal fun PersonCard(actor: Actor, onOpen: () -> Unit, onFollow: () -> Unit) {
+internal fun PersonCard(
+    actor: Actor,
+    onOpen: () -> Unit,
+    onFollow: () -> Unit,
+    /** What stands at the card's end: the follow button, or on a pack's page the account's check. */
+    end: @Composable () -> Unit = { BoldButton(onClick = onFollow) { Text("Follow") } }
+) {
     ListCapsule(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
         face = { Avatar(url = actor.avatarUrl, name = actor.displayName ?: actor.handle, size = ItemLeadingAvatarSize) },
-        end = { BoldButton(onClick = onFollow) { Text("Follow") } }
+        end = end
     ) {
-        Text(
-            actor.displayName?.takeIf { it.isNotBlank() } ?: "@${actor.handle}",
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
+        val name = actor.displayName?.takeIf { it.isNotBlank() }
+        WholeText(name ?: "@${actor.handle}", style = MaterialTheme.typography.titleMedium)
+        // Without a name the handle is the title, said once, as AccountCard above.
+        if (name != null) Text(
             "@${actor.handle}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -635,7 +663,7 @@ internal fun PersonCard(actor: Actor, onOpen: () -> Unit, onFollow: () -> Unit) 
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,

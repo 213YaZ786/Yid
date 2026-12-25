@@ -1,7 +1,16 @@
 package com.yid.app.screenshot
 
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import com.yid.app.YidSurface
+import com.yid.app.data.settings.Settings
+import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -119,6 +128,41 @@ class PostPageStatesScreenshotTest : ScreenshotBase() {
 
     // A post nobody answered: its counts say no reply, as the page under them.
     private val unanswered = main.copy(stats = PostStats(replies = 0, reposts = 2, quotes = 0, likes = 17))
+
+    // Point 68: the button that opens the quotes is there when somebody quoted the post, its name says how many, and is
+    // not there with none or when the server did not say. Drawn as this class's other states:
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/test/java/com/yid/app/screenshot/PostPageStatesScreenshotTest.kt#PostPageStatesScreenshotTest
+    @Test
+    fun quotesButton() {
+        var stats: PostStats? by mutableStateOf(main.stats)
+        var opened = 0
+        compose.activity.setContent {
+            YidSurface(Settings(), dynamicColor = false) {
+                PostPage(
+                    replies = RepliesUiState(),
+                    listState = rememberLazyListState(),
+                    post = main.copy(stats = stats),
+                    thread = ready(),
+                    onOpenProfile = {},
+                    onOpenPost = {},
+                    onRetry = {},
+                    shareLink = main.permalink,
+                    onOpenQuotes = { opened++ }
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("1 quote").performClick()
+        compose.waitForIdle()
+        assertEquals(1, opened)
+        stats = PostStats(replies = 3, reposts = 12, quotes = 1_200, likes = 248)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("1.2K quotes").assertExists()
+        listOf(PostStats(replies = 3, reposts = 12, quotes = 0, likes = 248), PostStats(replies = 3, reposts = 12, quotes = null, likes = 248), null).forEach {
+            stats = it
+            compose.waitForIdle()
+            compose.onAllNodesWithContentDescription("quote", substring = true).assertCountEquals(0)
+        }
+    }
 
     @Test
     fun short() {

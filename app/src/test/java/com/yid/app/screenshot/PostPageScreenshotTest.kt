@@ -102,7 +102,8 @@ class PostPageScreenshotTest : ScreenshotBase() {
             from = null,
             onBack = {},
             onOpenProfile = {},
-            onOpenPost = {}
+            onOpenPost = {},
+            onOpenQuotes = {}
         )
     }
 

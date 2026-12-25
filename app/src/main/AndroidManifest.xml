@@ -75,7 +75,7 @@
                 Yiḍ once the reader enables them under Open by default,
                 which Settings links to. Paths are not filtered here,
                 LinkRouter decides and hands anything it cannot show, a feed or
-                a list, to the browser.
+                a search, to the browser.
             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

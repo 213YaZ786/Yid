@@ -212,6 +212,7 @@ fun FeedScreen(
                 // While the first load runs (no feed yet) the page's load mark shows alone, under the header.
                 val pull = rememberPullToRefreshState()
                 val pulling = state.loading && feed != null
+                val motion = MaterialTheme.motionScheme
                 PullRevealBox(
                     isRefreshing = pulling,
                     onRefresh = viewModel::refresh,
@@ -264,7 +265,7 @@ fun FeedScreen(
                         // profile already shown has the pull's own mark.
                         if (state.loading && feed == null) {
                             item(key = "loading") {
-                                Box(Modifier.fillMaxWidth().padding(48.dp).animateItem(), contentAlignment = Alignment.Center) {
+                                Box(Modifier.fillMaxWidth().padding(48.dp).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec()), contentAlignment = Alignment.Center) {
                                     LoadingMark(size = 72.dp)
                                 }
                             }
@@ -274,7 +275,7 @@ fun FeedScreen(
                             item(key = "error") {
                                 // EmptyZone under ErrorPanel sets the page's gutter itself: only the readable inset here.
                                 ErrorPanel(
-                                    modifier = Modifier.padding(horizontal = LocalReadableInset.current).padding(vertical = 16.dp).animateItem(),
+                                    modifier = Modifier.padding(horizontal = LocalReadableInset.current).padding(vertical = 16.dp).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec()),
                                     error = it,
                                     onRetry = viewModel::refresh
                                 )
@@ -288,14 +289,14 @@ fun FeedScreen(
                                 EmptyZone(
                                     title = "No posts yet",
                                     message = "Pull down to refresh",
-                                    modifier = Modifier.fillParentMaxHeight(0.5f).padding(horizontal = LocalReadableInset.current).animateItem()
+                                    modifier = Modifier.fillParentMaxHeight(0.5f).padding(horizontal = LocalReadableInset.current).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                                 )
                             }
                             return@LazyColumn
                         }
 
                         items(shown, key = { it.id }) { post ->
-                            val row = Modifier.padding(horizontal = LocalReadableInset.current).animateItem()
+                            val row = Modifier.padding(horizontal = LocalReadableInset.current).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                             MutedPost(post, mutedWords, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
                                 PostCard(
                                     post = post,
@@ -321,7 +322,7 @@ fun FeedScreen(
                                 more = "Load older posts",
                                 failed = "Older posts did not load",
                                 onLoadMore = { viewModel.loadMore(manual = true) },
-                                modifier = Modifier.animateItem().padding(horizontal = LocalReadableInset.current)
+                                modifier = Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec()).padding(horizontal = LocalReadableInset.current)
                             )
                         }
                     }

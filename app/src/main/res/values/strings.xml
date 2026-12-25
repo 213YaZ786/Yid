@@ -38,6 +38,15 @@
         <item quantity="one">quote</item>
         <item quantity="other">quotes</item>
     </plurals>
+    <!-- A starter pack's or a list's page: its button, and the accounts it does not offer. -->
+    <plurals name="follow_accounts_label">
+        <item quantity="one">Follow %d account</item>
+        <item quantity="other">Follow %d accounts</item>
+    </plurals>
+    <plurals name="accounts_not_shown">
+        <item quantity="one">%d account not shown</item>
+        <item quantity="other">%d accounts not shown</item>
+    </plurals>
     <!-- Home's button back to the top, with the unread posts above the place kept. -->
     <plurals name="new_above">
         <item quantity="one">%d new</item>

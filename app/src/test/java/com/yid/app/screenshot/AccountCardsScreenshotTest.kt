@@ -125,7 +125,7 @@ class AccountCardsScreenshotTest : ScreenshotBase() {
         accounts.add("ridge.bsky.social")
         RuntimeEnvironment.setQualifiers("w411dp-h914dp-420dpi")
         compose.activity.setContent {
-            YidSurface(Settings(), dynamicColor = false) { AccountsScreen(onOpenFeed = {}, onOpenFolders = {}) }
+            YidSurface(Settings(), dynamicColor = false) { AccountsScreen(onOpenFeed = {}, onOpenPack = {}, onOpenFolders = {}) }
         }
         compose.waitForIdle()
 

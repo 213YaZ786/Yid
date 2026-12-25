@@ -40,7 +40,7 @@ internal enum class FeedFooter { Loading, Retry, More, End }
 internal fun ListFooter(footer: FeedFooter, more: String, failed: String?, onLoadMore: () -> Unit, modifier: Modifier = Modifier) {
     val motionScheme = MaterialTheme.motionScheme
     Box(
-        modifier = modifier.fillMaxWidth().animateContentSize().padding(vertical = if (footer == FeedFooter.End) 0.dp else 24.dp),
+        modifier = modifier.fillMaxWidth().animateContentSize(motionScheme.defaultSpatialSpec()).padding(vertical = if (footer == FeedFooter.End) 0.dp else 24.dp),
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(

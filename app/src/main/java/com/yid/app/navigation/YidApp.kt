@@ -73,10 +73,12 @@ import com.yid.app.data.settings.StartTab
 import com.yid.app.core.model.PostKind
 import com.yid.app.feature.accounts.AccountsScreen
 import com.yid.app.feature.accounts.FoldersScreen
+import com.yid.app.feature.accounts.StarterPackScreen
 import com.yid.app.feature.debug.DebugLogScreen
 import com.yid.app.feature.media.SavedMediaScreen
 import com.yid.app.feature.feed.FeedScreen
 import com.yid.app.feature.post.PostDetailScreen
+import com.yid.app.feature.post.QuotesScreen
 import com.yid.app.feature.search.SearchScreen
 import com.yid.app.feature.settings.SettingsScreen
 import com.yid.app.feature.timeline.TimelineScreen
@@ -117,6 +119,7 @@ fun YidApp() {
         when (link) {
             is BskyLink.Profile -> navController.navigate(Routes.feed(link.actor))
             is BskyLink.Post -> navController.navigate(Routes.post(link.atUri, link.actor))
+            is BskyLink.Pack -> navController.navigate(Routes.pack(link.atUri))
         }
     }
 
@@ -191,13 +194,13 @@ private fun YidNavHost(navController: NavHostController) {
             // dismissed by the gesture keeps moving the way it started rather
             // than jumping into a different animation halfway.
             enterTransition = {
-                scaleIn(initialScale = 0.94f, animationSpec = motionScheme.defaultSpatialSpec()) +
+                scaleIn(initialScale = 0.92f, animationSpec = motionScheme.defaultSpatialSpec()) +
                     fadeIn(animationSpec = motionScheme.defaultEffectsSpec())
             },
             exitTransition = { fadeOut(animationSpec = motionScheme.defaultEffectsSpec()) },
             popEnterTransition = { fadeIn(animationSpec = motionScheme.defaultEffectsSpec()) },
             popExitTransition = {
-                scaleOut(targetScale = 0.94f, animationSpec = motionScheme.defaultSpatialSpec()) +
+                scaleOut(targetScale = 0.92f, animationSpec = motionScheme.defaultSpatialSpec()) +
                     fadeOut(animationSpec = motionScheme.defaultEffectsSpec())
             },
             modifier = Modifier
@@ -218,6 +221,7 @@ private fun YidNavHost(navController: NavHostController) {
                     onOpenSavedMedia = { navController.navigate(Routes.SAVED_MEDIA) },
                     onOpenFolders = { navController.navigate(Routes.FOLDERS) },
                     onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) },
+                    onOpenPack = { link -> navController.navigate(Routes.pack(link.atUri)) },
                     onOpenPost = { post -> navController.navigate(Routes.post(post.id, post.cacheOwner())) },
                     onOpenSearch = { navController.navigate(Routes.SEARCH) }
                 )
@@ -284,7 +288,37 @@ private fun YidNavHost(navController: NavHostController) {
                         from = entry.arguments?.getString("from"),
                         onBack = { navController.popBackStack() },
                         onOpenProfile = { handle -> navController.navigate(Routes.feed(handle)) },
+                        onOpenPost = { post -> navController.navigate(Routes.post(post.id, post.authorHandle)) },
+                        onOpenQuotes = { id -> navController.navigate(Routes.quotes(id)) }
+                    )
+                }
+                }
+            }
+            // The post page's own destination, for its quotes and for a pack of accounts:
+            // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/navigation/YidApp.kt#L250-L289
+            composable(
+                route = Routes.QUOTES_PATTERN,
+                arguments = listOf(navArgument("id") { type = NavType.StringType })
+            ) { entry ->
+                CompositionLocalProvider(LocalNavAnimatedScope provides this) {
+                ReadableScroll {
+                    QuotesScreen(
+                        uri = entry.arguments?.getString("id").orEmpty(),
+                        onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) },
                         onOpenPost = { post -> navController.navigate(Routes.post(post.id, post.authorHandle)) }
+                    )
+                }
+                }
+            }
+            composable(
+                route = Routes.PACK_PATTERN,
+                arguments = listOf(navArgument("id") { type = NavType.StringType })
+            ) { entry ->
+                CompositionLocalProvider(LocalNavAnimatedScope provides this) {
+                ReadableScroll {
+                    StarterPackScreen(
+                        uri = entry.arguments?.getString("id").orEmpty(),
+                        onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) }
                     )
                 }
                 }
@@ -332,6 +366,7 @@ private fun MainTabs(
     onOpenSavedMedia: () -> Unit,
     onOpenFolders: () -> Unit,
     onOpenFeed: (String) -> Unit,
+    onOpenPack: (BskyLink.Pack) -> Unit,
     onOpenPost: (Post) -> Unit,
     onOpenSearch: () -> Unit
 ) {
@@ -478,7 +513,12 @@ private fun MainTabs(
                         // Every scrolling screen takes the inset, so no margin of a
                         // tablet is a dead zone.
                         TopDestination.ACCOUNTS -> ReadableScroll {
-                            AccountsScreen(onOpenFeed = onOpenFeed, onOpenFolders = onOpenFolders, scrollToTop = scrollToTop[page].intValue)
+                            AccountsScreen(
+                                onOpenFeed = onOpenFeed,
+                                onOpenPack = onOpenPack,
+                                onOpenFolders = onOpenFolders,
+                                scrollToTop = scrollToTop[page].intValue
+                            )
                         }
                         TopDestination.SETTINGS -> ReadableScroll {
                             SettingsScreen(

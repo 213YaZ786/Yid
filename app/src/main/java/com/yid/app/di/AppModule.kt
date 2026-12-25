@@ -24,7 +24,9 @@ import com.yid.app.data.read.FeedPlaces
 import com.yid.app.core.media.VideoSource
 import com.yid.app.data.settings.SettingsStore
 import com.yid.app.feature.accounts.AccountsViewModel
+import com.yid.app.feature.accounts.StarterPackViewModel
 import com.yid.app.feature.post.PostDetailViewModel
+import com.yid.app.feature.post.QuotesViewModel
 import com.yid.app.feature.search.SearchViewModel
 import com.yid.app.feature.settings.SettingsViewModel
 import com.yid.app.feature.feed.FeedViewModel
@@ -79,7 +81,9 @@ val appModule = module {
     single { TimelineRepository(get(), get(), get()) }
 
     viewModel { AccountsViewModel(get(), get(), get(), get(), get()) }
+    viewModel { StarterPackViewModel(get(), get()) }
     viewModel { PostDetailViewModel(get(), get()) }
+    viewModel { QuotesViewModel(get()) }
     viewModel { SearchViewModel(get(), get()) }
     viewModel { FeedViewModel(get(), get(), get(), get()) }
     viewModel { TimelineViewModel(get(), get(), get(), get(), get()) }

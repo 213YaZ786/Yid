@@ -20,8 +20,43 @@ class BskyLinkTest {
         assertEquals("https://bsky.app/profile/did:plc:abc/post/p1", BskyLink.webUrl(post.atUri))
     }
 
+    // Bluesky's own test of these addresses, its names and its cases, then the rules of this app on top.
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/__tests__/lib/string.test.ts#L1011-L1087
     @Test
-    fun `leaves feeds, lists and other sites alone`() {
+    fun `reads starter pack and list addresses, by handle and by DID`() {
+        val validHttpUri = BskyLink.StarterPack(name = "haileyok.com", rkey = "rkey")
+        assertEquals(validHttpUri, BskyLink.parse("https://bsky.app/start/haileyok.com/rkey"))
+        assertEquals(validHttpUri, BskyLink.parse("https://bsky.app/starter-pack/haileyok.com/rkey"))
+        assertEquals(validHttpUri, BskyLink.parse("https://www.bsky.app/start/haileyok.com/rkey/?utm_source=x#top"))
+        assertEquals(BskyLink.StarterPack("did:plc:123", "rkey"), BskyLink.parse("https://bsky.app/start/did:plc:123/rkey"))
+        val list = BskyLink.AccountList(name = "did:plc:123", rkey = "rkey")
+        assertEquals(list, BskyLink.parse("https://bsky.app/profile/did:plc:123/lists/rkey"))
+        val validAtUri = "at://did:plc:123/app.bsky.graph.starterpack/rkey"
+        assertEquals(BskyLink.StarterPack("did:plc:123", "rkey"), BskyLink.packFromAtUri(validAtUri))
+        listOf(validHttpUri, list).forEach { assertEquals(it, BskyLink.packFromAtUri(it.atUri)) }
+    }
+
+    @Test
+    fun `refuses a pack whose name or rkey breaks the rules`() {
+        val long = "a".repeat(513)
+        listOf(
+            "", "haileyok.com", "haileyok.com/rkey/other", "not a handle/rkey", "haileyok/rkey", "did:key:abc/rkey",
+            "haileyok.com/rkey!", "haileyok.com/.", "haileyok.com/..", "haileyok.com/$long", "haileyok.com/rkey%2F.."
+        ).forEach { invalid ->
+            assertNull(invalid, BskyLink.parse("https://bsky.app/starter-pack/$invalid"))
+            assertNull(invalid, BskyLink.parse("https://bsky.app/start/$invalid"))
+            assertNull(invalid, BskyLink.packFromAtUri("at://" + invalid.replaceFirst("/", "/app.bsky.graph.starterpack/")))
+        }
+        listOf(
+            "https://bsky.app/profile/haileyok.com/rkey", "https://bsky.app/profile/haileyok.com/lists",
+            "https://bsky.app/profile/haileyok.com/lists/rkey!", "https://go.bsky.app/rkey", "https://example.com/start/haileyok.com/rkey"
+        ).forEach { invalidHttpUri -> assertNull(invalidHttpUri, BskyLink.parse(invalidHttpUri)) }
+        assertNull(BskyLink.packFromAtUri("at://did:plc:123/app.bsky.graph.starterpack"))
+        assertNull(BskyLink.packFromAtUri("at://did:plc:123/app.bsky.graph.list_/rkey"))
+    }
+
+    @Test
+    fun `leaves feeds and other sites alone`() {
         assertNull(BskyLink.parse("https://bsky.app/profile/nasa.gov/feed/space"))
         assertNull(BskyLink.parse("https://example.com/profile/nasa.gov"))
         assertNull(BskyLink.parse("https://bsky.app/profile/not a handle"))

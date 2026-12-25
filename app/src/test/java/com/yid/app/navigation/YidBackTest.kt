@@ -163,6 +163,28 @@ class YidBackTest {
         settle(1_500)
     }
 
+    // Point 69: a starter pack's link and a list's lead to their page, shared as text or viewed. The one answer of this
+    // test is a thread, not a pack: the page says it could not read it, which is enough to know it opened.
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/test/java/com/yid/app/navigation/YidBackTest.kt#openPost
+    // not ported: openPost (in app/src/test/java/com/yid/app/navigation/YidBackTest.kt#openPost)
+    @Test
+    fun `a starter pack's link opens its page, back returns to the feed`() {
+        val links = GlobalContext.get().get<LinkRouter>()
+        listOf(
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://bsky.app/starter-pack/did:web:example.com/abc1")),
+            Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "Look: https://bsky.app/profile/did:web:example.com/lists/abc1")
+        ).forEach { intent ->
+            compose.runOnUiThread { assertTrue(links.offer(intent)) }
+            waitUntil("the pack's page") { onScreen(hasText("Try again")) }
+            settle(1_500)
+            assertFalse("the dock left with Home", onScreen(dockTab))
+
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            settle(1_500)
+            assertTrue("Home is back with its dock", onScreen(dockTab))
+        }
+    }
+
     private val dockTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
     private fun hasEnabledBack(): Boolean {

@@ -164,6 +164,8 @@ object SubscriptionCodec {
                 when (val link = BskyLink.parse(token)) {
                     is BskyLink.Profile -> Entry(link.actor)
                     is BskyLink.Post -> Entry(link.actor)
+                    // Accounts to look up and tick on their page, never followed by an import.
+                    is BskyLink.Pack -> null
                     null -> if (token.contains("://")) null else Entry(token)
                 }
             }

@@ -218,7 +218,7 @@ class SensitiveScreenshotTest : ScreenshotBase() {
         compose.onNodeWithText("Photos from the flooded valley road this morning").assertIsDisplayed()
         compose.onNodeWithText("Hidden post").assertIsDisplayed()
         assertEquals(1, compose.onAllNodes(hasContentDescription("Sensitive, hidden")).fetchSemanticsNodes().size)
-        compose.onNodeWithContentDescription("Show").performClick()
+        compose.onNodeWithText("Show").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Save to Downloads").assertIsDisplayed()
         compose.onNodeWithText("Road closures this week").assertIsDisplayed()

@@ -208,6 +208,7 @@ internal fun SearchContent(
             )
         }
     ) { padding ->
+        val motion = MaterialTheme.motionScheme
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -228,7 +229,7 @@ internal fun SearchContent(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 32.dp).animateItem()
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 32.dp).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                     )
                 }
             }
@@ -245,13 +246,13 @@ internal fun SearchContent(
                             focus.clearFocus()
                         },
                         onRemoveItemClick = onRemoveItemClick,
-                        modifier = Modifier.animateItem()
+                        modifier = Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                     )
                 }
             }
 
             items(state.results, key = { it.id }) { post ->
-                val row = Modifier.animateItem()
+                val row = Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                 // Folded on a muted word as in the feeds, a word being searched for itself aside (requests.md point 63).
                 MutedPost(post, folding, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
                     PostCard(

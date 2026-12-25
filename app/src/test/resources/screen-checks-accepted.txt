@@ -1,0 +1,50 @@
+# Findings of the common picture check accepted here, one line each: rule | picture prefix | element prefix | reason
+
+# The app's own screens
+gutter | * | Banner | a profile's banner runs edge to edge, as Bluesky's
+ground | real_profile | no text, no role | the banner runs edge to edge, as Bluesky's
+cut | * | @ | a post's author line stays on one line, as Bluesky's PostMeta
+cut | search_m | Dr. Alexandra Featherstonehaugh-Mountbatten | a post's author line stays on one line, as Bluesky's PostMeta
+cut | post_ | Dr. Alexandra Featherstonehaugh-Mountbatten | a post's author line stays on one line, as Bluesky's PostMeta
+cut | quotes_ | Dr. Alexandra Featherstonehaugh-Mountbatten | a post's author line stays on one line, as Bluesky's PostMeta
+cut | post_card_arabic_quote | معرض الخط العربي | a quote's author line stays on one line, as Bluesky's PostMeta
+cut | real_profile_long_edge_font200 | Joined December 2024 | the picture ends there, the page scrolls on in the app
+label | real_postcard_ | no text, no role | a link inside a post's text: Compose draws its tap area apart, the text says it
+
+# Drafts of pages since built: drawn by hand over an inline scrim, or a bare pane without the app's ground
+ground | menu_under_capsule | * | draft, its scrim drawn inline over the page
+gutter | menu_under_capsule | * | draft, a menu drawn inline and not in its window
+contrast | menu_under_capsule | * | draft, read through its inline scrim
+cut | menu_under_capsule | * | draft, a capsule without the app's shorter hint
+ground | hide_read_menu | * | draft, its scrim drawn inline over the page
+gutter | hide_read_menu | * | draft, a menu drawn inline and not in its window
+contrast | hide_read_menu | * | draft, read through its inline scrim
+cut | hide_read_menu | * | draft, a capsule without the app's shorter hint
+ground | alert_ | * | draft, its dialog drawn inline over a scrim
+contrast | alert_ | * | draft, read through its inline scrim
+cut | alert_ | * | draft, a capsule without the app's shorter hint
+ground | launch_refresh_draft_dialog | * | draft, its dialog drawn inline over a scrim
+contrast | launch_refresh_draft_dialog | * | draft, read through its inline scrim
+ground | guide_refresh_draft_dialog | * | draft, its dialog drawn inline over a scrim
+contrast | guide_refresh_draft_dialog | * | draft, read through its inline scrim
+ground | muted_words_duration_draft | * | draft, its menu drawn inline over a scrim
+contrast | muted_words_duration_draft | * | draft, read through its inline scrim
+ground | name_field_draft | * | draft, a dialog's pane alone, side by side
+contrast | name_field_draft | * | draft, a dialog's pane alone, side by side
+ground | counts_post | * | draft, a pane alone without the app's ground
+contrast | counts_post | * | draft, a pane alone without the app's ground
+ground | activity_log_capsule_today | * | the page as it was before its capsule
+contrast | pull_original_draft | , 2h | the pull's mark passes over the first post
+ground | profile_header_yid_draft | * | draft, its banner runs edge to edge
+cut | profile_header_yid_draft | * | draft of the header, the app's own is real_profile
+word | profile_header_yid_draft | * | draft of the header, the app's own is real_profile
+cut | folders_floating_add_draft | * | draft of Folders, the app's own is folders_screen
+word | folders_floating_add_draft | * | draft of Folders, the app's own is folders_screen
+word | text_size_small_draft | 3 accounts | draft of a Folders card, the app's own is folders_screen
+cut | text_size_cards_draft | * | the picture ends there, more cards than its window
+cut | time_line_ | * | draft of the handle's line that shrinks, as Bluesky's PostMeta
+cut | top_capsule_ | * | draft, a capsule without the app's shorter hint
+cut | empty_views_ | Search saved posts | draft, a capsule without the app's shorter hint
+cut | hide_read_empty_draft | Search saved posts | draft, a capsule without the app's shorter hint
+cut | post_marks_draft | Search saved posts | draft, a capsule without the app's shorter hint
+cut | pull_original_draft | Search saved posts | draft, a capsule without the app's shorter hint

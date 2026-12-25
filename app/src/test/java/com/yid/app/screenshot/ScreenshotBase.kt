@@ -23,6 +23,7 @@ import com.yid.app.navigation.ReadableScroll
 import com.yid.app.YidSurface
 import com.yid.app.data.settings.Settings
 import com.yid.app.data.settings.ThemeMode
+import com.yid.app.ui.checkScreen
 import org.junit.Rule
 import org.junit.rules.ExternalResource
 import org.robolectric.RuntimeEnvironment
@@ -129,6 +130,7 @@ abstract class ScreenshotBase {
                 } else {
                     compose.onRoot().captureRoboImage(path, roborazziOptions = options)
                 }
+                checkScreen(path)
             }
         }
     }
@@ -174,13 +176,15 @@ abstract class ScreenshotBase {
     // https://github.com/takahirom/roborazzi/blob/main/roborazzi-compose/src/main/java/com/github/takahirom/roborazzi/RoborazziCompose.kt#captureRoboImage
     // and the device by qualifiers, as captureMultiDevice
     // https://github.com/android/nowinandroid/blob/main/core/screenshot-testing/src/main/kotlin/com/google/samples/apps/nowinandroid/core/testing/util/ScreenshotHelper.kt#captureMultiDevice
-    protected fun captureEdge(name: String, interact: () -> Unit = {}, body: @Composable () -> Unit) {
+    // [smallest] adds the hardest window, 320 dp wide at 200 % text.
+    protected fun captureEdge(name: String, interact: () -> Unit = {}, smallest: Boolean = false, body: @Composable () -> Unit) {
         val savedQualifiers = RuntimeEnvironment.getQualifiers()
         val savedFontScale = RuntimeEnvironment.getFontScale()
         try {
-            listOf(
+            listOfNotNull(
                 Triple("font200", "w411dp-h914dp-420dpi", 2f),
-                Triple("narrow", "w360dp-h760dp-xhdpi", 1f)
+                Triple("narrow", "w360dp-h760dp-xhdpi", 1f),
+                Triple("smallest", "w320dp-h640dp-xhdpi", 2f).takeIf { smallest }
             ).forEach { (edge, qualifiers, fontScale) ->
                 RuntimeEnvironment.setQualifiers(qualifiers)
                 RuntimeEnvironment.setFontScale(fontScale)
@@ -196,7 +200,9 @@ abstract class ScreenshotBase {
                 }
                 compose.waitForIdle()
                 interact()
-                compose.onRoot().captureRoboImage("src/test/screenshots/${name}_edge_${edge}.png", roborazziOptions = options)
+                val path = "src/test/screenshots/${name}_edge_${edge}.png"
+                compose.onRoot().captureRoboImage(path, roborazziOptions = options)
+                checkScreen(path)
             }
         } finally {
             RuntimeEnvironment.setQualifiers(savedQualifiers)

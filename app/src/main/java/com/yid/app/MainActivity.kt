@@ -65,11 +65,11 @@ class MainActivity : ComponentActivity() {
         if (links.offer(intent)) return
         val url = intent.dataString
         if (action == Intent.ACTION_VIEW && url != null) {
-            // A Bluesky page Yiḍ cannot show, a feed or a list. Hand it on
+            // A Bluesky page Yiḍ cannot show, a feed or a search. Hand it on
             // rather than leaving the reader stuck here.
             LinkRouter.openOutside(this, url)
         } else {
-            Toast.makeText(this, "No Bluesky profile or post in what was shared", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "No Bluesky link Yiḍ can open in what was shared", Toast.LENGTH_SHORT).show()
         }
     }
 }

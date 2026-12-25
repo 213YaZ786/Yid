@@ -8,6 +8,7 @@ Read public Bluesky posts on Android, with no account, no tracking and no ads.
 
 - **Follow accounts** without a Bluesky account. Your list stays on your phone.
 - **Find people by name** in the Accounts tab, or paste a handle or a bsky.app link, even one copied from a Google search. Your recent searches stay at hand.
+- **Follow a starter pack or a list** at once: paste or open its link, keep the accounts you want and choose their folder.
 - **Read everything in one place.** Home shows all the accounts you follow, newest first, and goes back as far as you scroll. Pull down to refresh.
 - **Sort accounts into folders** and switch Home between them from the folder menu at the top.
 - **Hide what you have read** in a feed, from that menu, and see your liked and archived posts there.
@@ -15,6 +16,7 @@ Read public Bluesky posts on Android, with no account, no tracking and no ads.
 - **Nothing sensitive**: posts and accounts Bluesky labels adult or graphic are never shown; a post under a warning stays covered until you show it.
 - **Open a link in the right app**: a link to X, LinkedIn or Reddit opens in our reader for it when it is installed.
 - **Open a post** to read the thread around it and its replies, copy its text, share it or open it on Bluesky.
+- **See who quoted a post** from its page.
 - **View photos and videos** full screen, zoom in, and save them to your phone.
 - **Read offline.** Posts you have seen are saved on the phone and stay readable without a connection. Their pictures and videos can be saved automatically too.
 - **Get notified** of new posts, with an optional check in the background.

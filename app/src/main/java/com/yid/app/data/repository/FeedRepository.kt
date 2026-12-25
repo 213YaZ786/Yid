@@ -2,8 +2,12 @@ package com.yid.app.data.repository
 
 import com.yid.app.core.common.Outcome
 import com.yid.app.core.media.OfflineMedia
+import com.yid.app.core.link.BskyLink
+import com.yid.app.core.model.AccountPack
 import com.yid.app.core.model.Conversation
 import com.yid.app.core.model.Feed
+import com.yid.app.core.model.QuotesPage
+import com.yid.app.core.model.QuotesSort
 import com.yid.app.core.model.ReplySort
 import com.yid.app.data.bsky.BskyApi
 import com.yid.app.data.marks.PostMarks
@@ -85,6 +89,35 @@ class FeedRepository(
         current.liked.filter { gone(it.id, it.authorHandle) }.forEach(postMarks::toggleLike)
         current.archived.filter { gone(it.id, it.authorHandle) }.forEach(postMarks::toggleArchive)
         offline.entries().filter { gone(it.postId, it.handle) }.forEach { offline.delete(it.file) }
+    }
+
+    /**
+     * A page of the posts that quote [atUri], in the order [sort]. Never cached, as a conversation. A quote labelled, or of
+     * an author labelled or asking for signed-in readers, is left out as leaveOutSensitive does, its stored copies too.
+     */
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/data/repository/FeedRepository.kt#leaveOutSensitive
+    // not ported: leaveOutSensitive (in app/src/main/java/com/yid/app/data/repository/FeedRepository.kt#leaveOutSensitive)
+    suspend fun loadQuotes(atUri: String, sort: QuotesSort, cursor: String? = null): Outcome<QuotesPage> {
+        val outcome = api.quotes(atUri, sort, cursor)
+        if (outcome !is Outcome.Success) return outcome
+        val feed = outcome.value
+        val blur = feed.posts.filter { it.neverShown }.mapTo(HashSet()) { it.id }
+        if (blur.isEmpty()) return outcome
+        forgetLeftOut(blur, null)
+        return Outcome.Success(feed.copy(posts = feed.posts.filterNot { it.id in blur }))
+    }
+
+    /**
+     * A starter pack or a list with the accounts it offers. Never cached: whoever made it changes it when they like. One
+     * labelled, or of a creator labelled or asking for signed-in readers, comes back marked, without a word or a name.
+     */
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/data/repository/FeedRepository.kt#leaveOutSensitive
+    suspend fun loadPack(link: BskyLink.Pack): Outcome<AccountPack> {
+        val outcome = api.pack(link)
+        if (outcome !is Outcome.Success) return outcome
+        val feed = outcome.value
+        if (feed.neverShown) return Outcome.Success(feed.copy(displayName = "", creator = null, bio = null, accounts = emptyList(), leftOut = 0))
+        return outcome
     }
 
     /**

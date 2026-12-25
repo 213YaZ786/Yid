@@ -218,8 +218,18 @@ class AccountsViewModel(
             return when (val link = BskyLink.parse(url)) {
                 is BskyLink.Profile -> link.actor
                 is BskyLink.Post -> link.actor
-                null -> null
+                is BskyLink.Pack, null -> null
             }
+        }
+
+        // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/accounts/AccountsViewModel.kt#asHandle
+        // not ported: asHandle (in app/src/main/java/com/yid/app/feature/accounts/AccountsViewModel.kt#asHandle)
+        /** The query as a link to a starter pack or a list, with or without the scheme, or null when it is not one. */
+        fun asPack(query: String): BskyLink.Pack? {
+            val trimmed = query.trim()
+            if ('/' !in trimmed) return null
+            val url = if ("://" in trimmed) trimmed else "https://$trimmed"
+            return BskyLink.parse(url) as? BskyLink.Pack
         }
     }
 }

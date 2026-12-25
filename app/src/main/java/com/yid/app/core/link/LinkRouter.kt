@@ -37,7 +37,7 @@ class LinkRouter {
         _pending.value = null
     }
 
-    /** bsky.app profile and post addresses, and AT URIs. */
+    /** bsky.app profile, post, starter pack and list addresses, and the AT URIs of posts. */
     fun parse(url: String): BskyLink? = BskyLink.parse(url)
 
     companion object {

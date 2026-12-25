@@ -2,6 +2,7 @@ package com.yid.app.feature.accounts
 
 import com.yid.app.ui.component.ZoneAlertDialog
 import com.yid.app.ui.component.ZoneSurface
+import com.yid.app.ui.component.WholeText
 import androidx.compose.ui.graphics.Color
 import com.yid.app.ui.component.rememberHaptics
 import com.yid.app.ui.component.BoldButton
@@ -31,6 +32,8 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -202,6 +205,7 @@ internal fun FoldersContent(
     // The extended button's measured height (200 % text makes it taller): the room left under the last folder follows it.
     var buttonHeight by remember { mutableStateOf(with(density) { TopActionSize.roundToPx() }) }
     val look = LocalGlass.current
+    val motion = MaterialTheme.motionScheme
     val backdrop = rememberGlassBackdrop()
     CompositionLocalProvider(LocalGlassBackdrop provides backdrop.takeIf { look != null }) {
     Box(Modifier.fillMaxSize()) {
@@ -230,7 +234,7 @@ internal fun FoldersContent(
                     name = name,
                     rows = rows,
                     open = open == name,
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec()),
                     onToggle = { onToggle(name) },
                     onRename = { onRename(name) },
                     onDelete = { onDelete(name) },
@@ -307,7 +311,8 @@ private fun FolderBody(
     onFile: (AccountRow) -> Unit
 ) {
     val count = rows.count { it.folder == name }
-    val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
+    val motion = MaterialTheme.motionScheme
+    val turn by animateFloatAsState(if (open) 180f else 0f, motion.fastSpatialSpec(), label = "chevron")
     ZoneSurface(
         shape = ShapeDefaults.ExtraLarge,
         modifier = Modifier.fillMaxWidth()
@@ -324,7 +329,7 @@ private fun FolderBody(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(name, style = MaterialTheme.typography.titleMedium)
+                    WholeText(name, style = MaterialTheme.typography.titleMedium)
                     AnimatedContent(targetState = count, transitionSpec = fadeThrough(MaterialTheme.motionScheme), label = "folderCount") { shown ->
                         Text(
                             when (shown) {
@@ -344,7 +349,11 @@ private fun FolderBody(
                 )
             }
 
-            AnimatedVisibility(visible = open) {
+            AnimatedVisibility(
+                visible = open,
+                enter = fadeIn(motion.defaultEffectsSpec()) + expandVertically(motion.defaultSpatialSpec()),
+                exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultSpatialSpec())
+            ) {
                 Column(Modifier.padding(bottom = 8.dp)) {
                     if (rows.isEmpty()) {
                         Text(
@@ -366,7 +375,8 @@ private fun FolderBody(
                             // ends, and a pill's half height radius clipped the avatar at its top left corner.
                             shape = ShapeDefaults.Large,
                             color = Color.Transparent,
-                            contentColor = MaterialTheme.colorScheme.primary
+                            // A name reads in the text's own colour: the accent fell under 4.5 to 1 on the zone by day.
+                            contentColor = MaterialTheme.colorScheme.onSurface
                         ) {
                             Row(
                                 modifier = Modifier
@@ -383,7 +393,7 @@ private fun FolderBody(
                                 }
                                 // The account's name, and under it the folder it is filed in when that is another one.
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                    Text(row.name ?: "@${row.handle}", style = MaterialTheme.typography.bodyMedium)
+                                    WholeText(row.name ?: "@${row.handle}", style = MaterialTheme.typography.bodyMedium)
                                     if (!here) {
                                         Text(
                                             row.folder,
@@ -393,7 +403,12 @@ private fun FolderBody(
                                     }
                                 }
                                 if (here) {
-                                    Icon(YidIcons.Check, contentDescription = "Filed here", modifier = Modifier.padding(start = 8.dp).size(18.dp))
+                                    Icon(
+                                        YidIcons.Check,
+                                        contentDescription = "Filed here",
+                                        modifier = Modifier.padding(start = 8.dp).size(18.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
                                 }
                             }
                         }
@@ -424,7 +439,7 @@ private fun FolderBody(
 // not ported: SimpleAnimatedContentSample's ContentState, Foo, Bar, Baz and their boxes (the state is the count)
 // not ported: expressive, standard (MotionScheme's own schemes: the theme picks one, this reads the one it is given)
 private fun <S> fadeThrough(motionScheme: MotionScheme): AnimatedContentTransitionScope<S>.() -> ContentTransform = {
-    (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())).using(SizeTransform(clip = false))
+    (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())).using(SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> motionScheme.defaultSpatialSpec() }))
 }
 
 /**

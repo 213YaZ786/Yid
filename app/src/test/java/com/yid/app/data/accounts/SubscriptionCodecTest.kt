@@ -38,4 +38,13 @@ class SubscriptionCodecTest {
             SubscriptionCodec.import("https://bsky.app/profile/nasa.gov/post/3mw2cdr44fc2a\n@esa.int, jane.bsky.social")
         )
     }
+
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/test/java/com/yid/app/data/accounts/SubscriptionCodecTest.kt#L34-L40
+    @Test
+    fun `plain text with a link to a starter pack or a list follows no one of it`() {
+        assertEquals(
+            listOf(SubscriptionCodec.Entry("esa.int")),
+            SubscriptionCodec.import("https://bsky.app/starter-pack/nasa.gov/3k\nhttps://bsky.app/profile/nasa.gov/lists/3k\n@esa.int")
+        )
+    }
 }
