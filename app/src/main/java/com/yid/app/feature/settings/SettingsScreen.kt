@@ -106,7 +106,7 @@ private val MEDIA = SettingsSection("media", "Media", SettingsIcons.Image)
 private val READING = SettingsSection("reading", "Reading", YidIcons.Comment)
 private val BACKGROUND = SettingsSection("background", "Background updates", YidIcons.Refresh)
 private val STORAGE = SettingsSection("storage", "Storage", YidIcons.Folder)
-private val ACCOUNTS_FILE = SettingsSection("accounts", "Accounts file", SettingsIcons.Upload)
+private val ACCOUNTS_FILE = SettingsSection("accounts", "Backup", SettingsIcons.Upload)
 private val ABOUT = SettingsSection("about", "About", YidIcons.Info)
 private val TROUBLESHOOTING = SettingsSection("troubleshooting", "Troubleshooting", SettingsIcons.Warning)
 private val SECTIONS = listOf(APPEARANCE, MEDIA, READING, BACKGROUND, STORAGE, ACCOUNTS_FILE, ABOUT, TROUBLESHOOTING)
@@ -228,7 +228,7 @@ private fun keepLabel(days: Int): String = when (days) {
  * not ported: sectionTiles (one list per section keeps Yiḍ's order, a switch and a choice side by side), the connection
  * check, the browsing data tile and its dialog, the guest cookies and Privacy, the Reads tile and Dns icon (LinkedIn's guest,
  * its jobs and its one host; Yiḍ has no cookies, no connection check and reads Bluesky's public API), LinkedIn links (the
- * Bluesky links tile replaces it), Your list (named Accounts file here), Support (Troubleshooting holds the Activity log),
+ * Bluesky links tile replaces it), Your list (named Backup here), Support (Troubleshooting holds the Activity log),
  * LinkedOut's ChoiceDialog from ui.component (Yiḍ's own radio dialog below stays as it was, only the screen changes),
  * UpdateSourceRow (the kit's ListItem row, its logic lives in the "self" tile below)
  */
@@ -474,13 +474,13 @@ fun SettingsScreen(
         ),
         ACCOUNTS_FILE to listOf(
             SettingsActionTile(
-                id = "export", name = "Export", title = "Export accounts", icon = SettingsIcons.Upload,
-                value = "To a file", summary = "Accounts and folders, to a file",
-                onClick = { exporter.launch("yid-accounts.json") }
+                id = "export", name = "Back up", title = "Back up", icon = SettingsIcons.Upload,
+                value = "To a file", summary = "Accounts, likes, muted words and settings",
+                onClick = { exporter.launch("yid-backup.json") }
             ),
             SettingsActionTile(
-                id = "import", name = "Import", title = "Import accounts", icon = YidIcons.Download,
-                value = "From a file", summary = "A Yiḍ export, handles or bsky.app links",
+                id = "import", name = "Restore", title = "Restore", icon = YidIcons.Download,
+                value = "From a file", summary = "A Yiḍ backup, handles or bsky.app links",
                 onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
             )
         ),
@@ -686,7 +686,27 @@ fun SettingsScreen(
         )
         OpenDialog.NONE -> Unit
     }
+
+    if (viewModel.settingsToImport.collectAsState().value != null) {
+        ImportSettingsDialog(onUse = viewModel::importSettings, onKeep = viewModel::keepSettings)
+    }
 }
+
+/**
+ * A file's settings are used on a yes alone, everything else of it is already in. Asked as this page asks before
+ * clearing the saved posts.
+ * https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/settings/SettingsScreen.kt#SettingsScreen
+ * not ported: SettingsScreen (in app/src/main/java/com/yid/app/feature/settings/SettingsScreen.kt#SettingsScreen)
+ * not ported: askForDownloadNotifications (in app/src/main/java/com/yid/app/feature/settings/SettingsScreen.kt#askForDownloadNotifications)
+ * not ported: onNotifyChange (in app/src/main/java/com/yid/app/feature/settings/SettingsScreen.kt#onNotifyChange)
+ */
+@Composable
+internal fun ImportSettingsDialog(onUse: () -> Unit, onKeep: () -> Unit) = ZoneAlertDialog(
+    onDismissRequest = onKeep,
+    title = { Text("Use this file's settings?") },
+    confirmButton = { BoldButton(filled = true, onClick = onUse) { Text("Use them") } },
+    dismissButton = { QuietButton(onClick = onKeep) { Text("Keep mine") } }
+)
 
 /**
  * The choice dialog of Refresh at launch, as ChoiceDialog draws its frame (ZoneAlertDialog, title, a centred line, one

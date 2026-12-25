@@ -59,6 +59,18 @@ import com.yid.app.data.mute.MutedWordStore
 import com.yid.app.ui.component.FeedFooter
 import com.yid.app.ui.component.ListFooter
 import com.yid.app.ui.component.MutedPost
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.yid.app.ui.component.BoldButton
+import com.yid.app.ui.component.ButtonGap
+import com.yid.app.ui.component.PageGutter
+import com.yid.app.ui.component.mediaGridColumns
 
 // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/EmptyZone.kt#EmptyZone
 // (its title, message, actionLabel and onAction, as this screen's empty states draw it), for a blur with noOverride as
@@ -81,7 +93,23 @@ internal fun SensitiveAccount(signedInOnly: Boolean, isFollowing: Boolean, onAct
 }
 
 /**
- * One account: Bluesky's compact profile header as the list's first item, then its posts.
+ * The page's sections under its header, one button each, the one shown filled.
+ * https://raw.githubusercontent.com/bluesky-social/social-app/main/src/view/com/pager/TabBar.web.tsx#TabBar
+ * not ported: onPressItem (platform: two buttons that never scroll sideways, a second tap does nothing)
+ */
+@Composable
+private fun TabBar(items: List<String>, selectedPage: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGap, Alignment.CenterHorizontally)) {
+        items.forEachIndexed { i, item ->
+            BoldButton(onClick = { onSelect(i) }, filled = i == selectedPage) {
+                Text(item, Modifier.semantics { selected = i == selectedPage })
+            }
+        }
+    }
+}
+
+/**
+ * One account: Bluesky's compact profile header as the list's first item, then its posts, or its media.
  *
  * The header is always there, even before anything loaded, so you can follow an account whose feed is momentarily
  * unreachable. No bar is drawn (the system gesture goes back, the pull refreshes), even once the header has left.
@@ -99,6 +127,8 @@ fun FeedScreen(
     onBack: () -> Unit,
     onOpenPost: (Post) -> Unit,
     onOpenFeed: (String) -> Unit,
+    /** Search on this account alone, by its handle (requests.md point 72). */
+    onOpenSearch: (String) -> Unit = {},
     viewModel: FeedViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -120,6 +150,7 @@ fun FeedScreen(
         )
     }
     RejectOnFailure(state.error)
+    RejectOnFailure(state.media.error)
     val followed by viewModel.followed.collectAsState()
     val isFollowing = followed.any { it.handle.equals(handle, ignoreCase = true) }
     val uriHandler = LocalUriHandler.current
@@ -135,24 +166,43 @@ fun FeedScreen(
     // a saved copy, and it is empty for the avatar and the banner, which belong to no post.
     var viewing by remember { mutableStateOf<Triple<String, List<MediaItem>, Int>?>(null) }
 
+
     val feed = state.feed
     val name = feed?.displayName?.takeIf { it.isNotBlank() && it != handle }
 
+    // The account's two sections, for as long as the page is open (requests.md point 71).
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/view/screens/Profile.tsx#ProfileScreenLoaded
+    // not ported: ProfileScreenLoaded (in app/src/main/java/com/yid/app/feature/feed/FeedScreen.kt#FeedScreen)
+    // not ported: onPressCompose, onRefresh, onCurrentPageSelected, scrollSectionToTop, navToWizard (platform: a pager with an account signed in)
+    // not ported: renderHeader (in app/src/main/java/com/yid/app/feature/feed/ProfileHeader.kt#ProfileHeader)
+    var currentPage by rememberSaveable { mutableIntStateOf(0) }
+    val sectionTitles = listOf("Posts", "Media")
+    val mediaIndex = 1
+    val showMedia = feed != null && currentPage == mediaIndex
+    val mediaPosts = state.media.posts.orEmpty()
+
     viewing?.let { (postId, media, index) ->
+        // The viewer holds the post's id only (empty for the avatar and the banner, which
+        // belong to no post): the post is looked up in the list it was opened from.
+        val viewed = (if (showMedia) mediaPosts else feed?.posts.orEmpty()).firstOrNull { it.id == postId }
         MediaViewer(
             postId = postId,
             media = media,
             startIndex = index,
-            // The viewer holds the post's id only (empty for the avatar and the banner, which
-            // belong to no post): its address is looked up in the feed.
-            onDownload = {
-                downloader.download(it, handle, feed?.posts?.firstOrNull { post -> post.id == postId }?.permalink)
-            },
-            onDismiss = { viewing = null }
+            onDownload = { downloader.download(it, handle, viewed?.permalink) },
+            onDismiss = { viewing = null },
+            // From the grid the post itself is not on screen, so the viewer leads to it, as Saved media does.
+            onOpenPost = viewed?.takeIf { showMedia }?.let { post ->
+                {
+                    viewing = null
+                    onOpenPost(post)
+                }
+            }
         )
     }
 
     LaunchedEffect(handle) { viewModel.load(handle) }
+    LaunchedEffect(showMedia) { if (showMedia) viewModel.loadMedia() }
 
     val shown = feed?.posts.orEmpty()
     // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/components/moderation/PostHider.tsx#PostHider
@@ -161,18 +211,25 @@ fun FeedScreen(
     // and the profile cache (the kit's FoldedPost draws the row)
     val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
     var revealed by remember { mutableStateOf(setOf<String>()) }
-    val canMore = state.canLoadMore
-    val pagingFailed = state.pagingFailed
-    val loadingMore = state.loadingMore
+    // Each list has its own pages, its own failure and its own end.
+    val canMore = if (showMedia) state.media.canLoadMore else state.canLoadMore
+    val pagingFailed = if (showMedia) state.media.pagingFailed else state.pagingFailed
+    val loadingMore = if (showMedia) state.media.loadingMore else state.loadingMore
+    val medias = remember(mediaPosts, mutedWords, revealed) { mediaItemsFromChains(mediaPosts, mutedWords, revealed) }
+    val readable = LocalReadableInset.current
+    val columns = mediaGridColumns(with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } - readable * 2)
 
-    val shouldLoadMore by remember(shown.size) {
+    // In the grid the end is counted in its rows. A page whose media are all folded on a muted word does not ask for
+    // the next one by itself: the footer's button goes on.
+    val rows = if (showMedia) (medias.size + columns - 1) / columns else shown.size
+    val shouldLoadMore by remember(rows) {
         derivedStateOf {
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            shown.isNotEmpty() && last >= shown.size - 5
+            rows > 0 && last >= rows - 5
         }
     }
-    LaunchedEffect(shouldLoadMore, canMore, pagingFailed) {
-        if (shouldLoadMore) viewModel.loadMore()
+    LaunchedEffect(shouldLoadMore, canMore, pagingFailed, showMedia, medias.size.takeIf { showMedia }) {
+        if (shouldLoadMore) if (showMedia) viewModel.loadMoreMedia() else viewModel.loadMore()
     }
 
     // An account Bluesky labels, or one that asks for signed-in readers: its page says so and nothing else, no header,
@@ -205,17 +262,18 @@ fun FeedScreen(
                 listState = listState,
                 posts = shown,
                 keyOf = { it.id },
-                paused = viewing != null
+                paused = viewing != null || showMedia
             )
             CompositionLocalProvider(LocalInlinePlaying provides inline) {
                 // The pull is Yiḍ's own mark at 72 dp alone in the layer, the list in place (the kit's PullRevealBox).
                 // While the first load runs (no feed yet) the page's load mark shows alone, under the header.
                 val pull = rememberPullToRefreshState()
-                val pulling = state.loading && feed != null
+                // It reads the list on screen again, the posts or the media.
+                val pulling = if (showMedia) state.media.loading && state.media.posts != null else state.loading && feed != null
                 val motion = MaterialTheme.motionScheme
                 PullRevealBox(
                     isRefreshing = pulling,
-                    onRefresh = viewModel::refresh,
+                    onRefresh = { if (showMedia) viewModel.refreshMedia() else viewModel.refresh() },
                     modifier = Modifier.fillMaxSize(),
                     state = pull
                 ) {
@@ -257,8 +315,34 @@ fun FeedScreen(
                                 // not ported: the lightbox's own moderation and thumbRect
                                 onOpenBanner = { url ->
                                     viewing = Triple("", listOf(MediaItem(previewUrl = url, downloadUrl = url, type = MediaType.PHOTO)), 0)
+                                },
+                                // The saved posts name their author by handle, and a page opened from a mention has only
+                                // the DID until its profile is read.
+                                onOpenSearch = (feed?.handle ?: handle).takeUnless { it.startsWith("did:") }?.let { author ->
+                                    { onOpenSearch(author) }
                                 }
                             )
+                        }
+
+                        // The sections once the profile is read, buttons under its header where Bluesky has a pager's tabs.
+                        if (feed != null) item(key = "sections") {
+                            TabBar(
+                                items = sectionTitles,
+                                selectedPage = currentPage,
+                                onSelect = { currentPage = it },
+                                modifier = Modifier.padding(horizontal = LocalReadableInset.current + PageGutter).padding(bottom = 8.dp)
+                            )
+                        }
+
+                        if (showMedia) {
+                            pagedMediaGrid(
+                                state.media, medias, columns, Modifier.padding(horizontal = readable),
+                                onRefresh = viewModel::refreshMedia, onLoadMore = { viewModel.loadMoreMedia(manual = true) }
+                            ) { item ->
+                                val post = item.post
+                                AccountMediaTile(item, { viewing = Triple(post.id, post.media, item.mediaIndex) }, { onOpenPost(post) })
+                            }
+                            return@LazyColumn
                         }
 
                         // The profile's load mark for the first load, in the page under the header; a refresh of a

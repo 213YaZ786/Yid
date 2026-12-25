@@ -41,11 +41,18 @@ class BskyApi(
     /**
      * An account's profile and a page of its posts, pinned post included on
      * the first page. [cursor] continues further back, and the page says
-     * where the next one starts.
+     * where the next one starts. [filter] is the server's own: a page of
+     * [POSTS_WITH_MEDIA] reads no profile, the page it opens on has it.
      */
-    suspend fun feed(actor: String, cursor: String? = null): Outcome<Feed> {
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/lib/api/feed/author.ts#AuthorFeedAPI
+    // not ported: fetch (in app/src/main/java/com/yid/app/data/bsky/BskyApi.kt#feed)
+    // not ported: params (in app/src/main/java/com/yid/app/data/bsky/BskyApi.kt#feed)
+    // not ported: _filter (in app/src/main/java/com/yid/app/data/bsky/BskyParser.kt#filter)
+    // not ported: peekLatest (platform: no live new posts pill)
+    suspend fun feed(actor: String, cursor: String? = null, filter: String = POSTS_AND_AUTHOR_THREADS): Outcome<Feed> {
+        val includePins = filter == POSTS_AND_AUTHOR_THREADS
         // The profile only on the first page: a page further back only adds posts.
-        val profile = if (cursor == null) {
+        val profile = if (cursor == null && includePins) {
             when (val read = get("app.bsky.actor.getProfile?actor=${enc(actor)}", RequestLog.Kind.PROFILE, actor)) {
                 is Outcome.Success -> read.value
                 is Outcome.Failure -> return read
@@ -58,11 +65,11 @@ class BskyApi(
             append("&limit=").append(PAGE_SIZE)
             // Replies to others are conversations, not the account's timeline.
             // The rest of a thread the author wrote is (requests.md point 61).
-            append("&filter=posts_and_author_threads")
-            if (cursor == null) append("&includePins=true") else append("&cursor=").append(enc(cursor))
+            append("&filter=").append(filter)
+            if (cursor != null) append("&cursor=").append(enc(cursor)) else if (includePins) append("&includePins=true")
         }
-        return when (val page = get(path, if (cursor == null) RequestLog.Kind.PROFILE else RequestLog.Kind.PAGE, actor)) {
-            is Outcome.Success -> Outcome.Success(BskyParser.feed(profile, page.value, actor, System.currentTimeMillis()))
+        return when (val page = get(path, if (profile != null) RequestLog.Kind.PROFILE else RequestLog.Kind.PAGE, actor)) {
+            is Outcome.Success -> Outcome.Success(BskyParser.feed(profile, page.value, actor, System.currentTimeMillis(), filter))
             is Outcome.Failure -> page
         }
     }
@@ -230,6 +237,10 @@ class BskyApi(
 
     companion object {
         const val HOST = "public.api.bsky.app"
+
+        /** getAuthorFeed's filters: a profile's posts, and the posts of its media grid. */
+        const val POSTS_AND_AUTHOR_THREADS = "posts_and_author_threads"
+        const val POSTS_WITH_MEDIA = "posts_with_media"
         private const val PAGE_SIZE = 30
         private const val SEARCH_SIZE = 12
 

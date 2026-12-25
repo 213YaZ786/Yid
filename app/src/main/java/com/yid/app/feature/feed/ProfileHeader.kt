@@ -75,6 +75,7 @@ import coil3.compose.AsyncImage
 import com.yid.app.core.model.Feed
 import com.yid.app.navigation.LocalReadableInset
 import com.yid.app.ui.component.Avatar
+import com.yid.app.ui.component.BoldIconButton
 import com.yid.app.ui.component.GlassTarget
 import com.yid.app.ui.component.LocalLeftHanded
 import com.yid.app.ui.component.OneHandedMode
@@ -100,7 +101,7 @@ import java.util.Locale
  * not ported: onPressFollow (the follow runs through onToggleFollow)
  * not ported: onPressUnfollow (the existing Unfollow dialog in FeedScreen asks first)
  * not ported: onRequestHide (moderation: a reader reads no labels)
- * not ported: headerStandardButtons (FollowButton is its one button, a reader has no account for the others)
+ * not ported: headerStandardButtons (FollowButton and Search alone, a reader has no account for the others)
  * not ported: unblockAccount (a reader has no account)
  * not ported: pin (a reader has no account)
  * not ported: pinInitialHash (web page hash)
@@ -119,7 +120,9 @@ internal fun ProfileHeader(
     /** Null while Follow cannot be offered (the profile not read yet): no button, as Frontr's SensitiveCommunity. */
     onToggleFollow: (() -> Unit)?,
     onOpenAvatar: (String) -> Unit,
-    onOpenBanner: (String) -> Unit
+    onOpenBanner: (String) -> Unit,
+    /** Search limited to this account (requests.md point 72). Null while its handle is not known. */
+    onOpenSearch: (() -> Unit)? = null
 ) {
     val hold = rememberMediaPolicy().hold
     val inset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -170,20 +173,26 @@ internal fun ProfileHeader(
                 }
                 // The buttons row: justify_end, px_lg 16, pt_md 12 below the banner.
                 // Left-handed, the row starts beside the avatar, which stays where it is (ui/component/OneHanded.kt).
+                // Past the avatar's ring only, and Search on its own line when a big text leaves it no room.
                 val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
-                val besideAvatar = AvatarLeft + readable + AvatarSize + AvatarRing * 2 + 8.dp
-                Row(
-                    Modifier.align(if (oneHandedMode == OneHandedMode.START) Alignment.TopStart else Alignment.TopEnd)
+                val leftHanded = oneHandedMode == OneHandedMode.START
+                FlowRow(
+                    Modifier.align(if (leftHanded) Alignment.TopStart else Alignment.TopEnd)
                         .padding(
                             top = ProfileBannerHeight + 8.dp,
-                            start = if (oneHandedMode == OneHandedMode.START) besideAvatar else 0.dp,
+                            start = AvatarLeft + readable + AvatarSize + AvatarRing * 2 + 8.dp,
                             end = 16.dp + readable
                         ),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, if (leftHanded) Alignment.Start else Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     // As https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#SensitiveCommunity
                     // gives its action only when it can act: no dead button.
-                    onToggleFollow?.let { FollowButton(following = isFollowing, onClick = it) }
+                    val follow = @Composable { onToggleFollow?.let { FollowButton(following = isFollowing, onClick = it) } }
+                    if (leftHanded) follow()
+                    onOpenSearch?.let { BoldIconButton(onClick = it) { Icon(YidIcons.Search, contentDescription = "Search") } }
+                    if (!leftHanded) follow()
                 }
             }
             Spacer(Modifier.height(4.dp))

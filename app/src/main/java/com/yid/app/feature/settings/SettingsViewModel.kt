@@ -1,15 +1,19 @@
 package com.yid.app.feature.settings
 
 import com.yid.app.core.update.UpdateMode
+import com.yid.app.R
 import android.content.Context
 import android.net.Uri
-import java.io.ByteArrayOutputStream
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yid.app.core.network.isTooLarge
+import com.yid.app.core.network.readAsBytes
 import com.yid.app.data.accounts.AccountStore
 import com.yid.app.data.accounts.SubscriptionCodec
+import com.yid.app.data.marks.PostMarks
+import com.yid.app.data.mute.MutedWordStore
 import com.yid.app.core.common.Outcome
-import com.yid.app.core.model.FollowedAccount
+import kotlinx.serialization.json.JsonObject
 import com.yid.app.data.repository.FeedRepository
 import com.yid.app.data.cache.FeedCache
 import com.yid.app.data.settings.Settings
@@ -34,7 +38,9 @@ class SettingsViewModel(
     private val accounts: AccountStore,
     private val offline: OfflineMedia,
     private val context: Context,
-    private val feeds: FeedRepository
+    private val feeds: FeedRepository,
+    private val marks: PostMarks,
+    private val muted: MutedWordStore
 ) : ViewModel() {
 
     /** One line to show after an import or export, then cleared. */
@@ -54,96 +60,129 @@ class SettingsViewModel(
         }
     }
 
-    /** Writes the followed list to a file the reader picked. */
+    /** Writes the backup to a file the reader picked: accounts, folders, likes, archives, muted words, settings. */
     fun exportAccounts(uri: Uri) {
         val list = accounts.accounts.value
         val folders = accounts.folders.value
+        val settings = store.current
         viewModelScope.launch {
-            val text = SubscriptionCodec.export(list, folders)
             val written = withContext(Dispatchers.IO) {
                 runCatching {
+                    val text = SubscriptionCodec.export(list, folders, marks = marks.marks.value, mutedWords = muted.items.value, settings = settings)
                     context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } != null
                 }.getOrDefault(false)
             }
-            _message.value = if (written) {
-                "Exported ${list.size} accounts"
-            } else {
-                "Could not write that file"
-            }
+            _message.value = if (written) "Backup saved" else "Could not write that file"
         }
     }
 
     /**
-     * Follows every account found in a file the reader picked. Accepts
-     * Fritter, Squawker and Yiḍ exports, or plain text with handles.
+     * Adds all a file the reader picked holds, nothing removed. Accepts a
+     * backup of Yiḍ, new or old, or plain text with handles. The file's
+     * settings wait for a yes in [settingsToImport].
+     * https://raw.githubusercontent.com/jonjomckay/fritter/master/lib/settings/_data.dart#L75-L122
+     * not ported: _importFromFile's prefs.fromMap (in app/src/main/java/com/yid/app/data/accounts/SubscriptionCodec.kt#fromMap)
      */
     fun importAccounts(uri: Uri) {
         viewModelScope.launch {
             val text = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        // An account list is a few kilobytes. A huge file is
-                        // not one, and reading it whole would only cost memory.
-                        // readNBytes would be shorter, but needs Android 13.
-                        val out = ByteArrayOutputStream()
-                        val buffer = ByteArray(8 * 1024)
-                        while (out.size() < MAX_IMPORT_BYTES) {
-                            val read = stream.read(buffer)
-                            if (read < 0) break
-                            out.write(buffer, 0, read)
-                        }
-                        String(out.toByteArray())
-                    }
-                }.getOrNull()
+                    context.contentResolver.openInputStream(uri)?.use { stream -> String(readAsBytes(stream, SubscriptionCodec.MAX_BYTES)) }
+                }
             }
-            if (text == null) {
-                _message.value = "Could not read that file"
+            val content = text.getOrNull()
+            if (content == null) {
+                _message.value = if (text.exceptionOrNull()?.isTooLarge() == true) "That file is too big" else "Could not read that file"
                 return@launch
             }
-            val entries = SubscriptionCodec.import(text)
-            _message.value = if (entries.isEmpty()) {
-                "No accounts found in that file"
-            } else {
-                // Each account not followed yet has its profile read first, unless read before (FeedCache): one
-                // Bluesky labels, or one asking for signed-in readers, is left out, as
-                // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#leaveOutSensitive
-                // keeps a community marked sensitive out. One not read (offline, gone) is not followed either.
-                val followed = accounts.accounts.value
-                var sensitive = 0
-                var signedInOnly = 0
-                var unread = 0
-                val kept = entries.filter { entry ->
-                    val handle = FollowedAccount.normalise(entry.handle) ?: return@filter true
-                    // Already followed: no profile is fetched, addAll refiles it.
-                    if (followed.any { it.handle.equals(handle, ignoreCase = true) }) return@filter true
-                    val feed = cache.read(handle) ?: when (val outcome = feeds.loadFeed(handle)) {
-                        is Outcome.Success -> outcome.value
-                        is Outcome.Failure -> {
-                            unread++
-                            return@filter false
-                        }
-                    }
-                    when {
-                        feed.sensitive -> { sensitive++; false }
-                        feed.signedInOnly -> { signedInOnly++; false }
-                        else -> true
-                    }
-                }
-                val added = accounts.addAll(kept)
-                val already = kept.size - added
-                val folders = kept.mapNotNull { it.folder }.distinct().size
-                "Followed $added new accounts" +
-                    (if (already > 0) ", $already already followed" else "") +
-                    (if (folders > 0) ", in $folders folders" else "") +
-                    (if (sensitive > 0) ", $sensitive marked sensitive left out" else "") +
-                    (if (signedInOnly > 0) ", $signedInOnly asking readers to sign in left out" else "") +
-                    (if (unread > 0) ", $unread not reached" else "")
+            val data = withContext(Dispatchers.Default) {
+                runCatching { SubscriptionCodec.importFromFile(content) }.getOrDefault(SubscriptionCodec.SettingsData())
             }
+            val (userSubscriptions, leftOut) = leaveOutSensitive(data.userSubscriptions)
+            val dataToImport = SubscriptionCodec.fromMap(store.current, data.settings)
+            _settingsToImport.value = data.settings.takeIf { dataToImport != store.current }
+            val message = importData(data.copy(userSubscriptions = userSubscriptions), leftOut)
+            _message.value = message ?: if (data.settings.isEmpty()) "No accounts found in that file" else null
         }
     }
 
-    private companion object {
-        const val MAX_IMPORT_BYTES = 2 * 1024 * 1024
+    /**
+     * The accounts of a file that can be followed, and what is said of the others. Each account not followed yet has its
+     * profile read first, unless read before (FeedCache): one Bluesky labels, or one asking for signed-in readers, is
+     * left out, as a community marked sensitive is. One not read (offline, gone) is not followed either.
+     * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#leaveOutSensitive
+     * not ported: loadFeed (in app/src/main/java/com/yid/app/data/repository/FeedRepository.kt#loadFeed)
+     */
+    private suspend fun leaveOutSensitive(entries: List<SubscriptionCodec.Entry>): Pair<List<SubscriptionCodec.Entry>, String> {
+        val followed = accounts.accounts.value
+        var sensitive = 0
+        var signedInOnly = 0
+        var unread = 0
+        val kept = entries.filter { entry ->
+            // Already followed: no profile is fetched, addAll refiles it.
+            if (followed.any { it.handle.equals(entry.handle, ignoreCase = true) }) return@filter true
+            val feed = cache.read(entry.handle) ?: when (val outcome = feeds.loadFeed(entry.handle)) {
+                is Outcome.Success -> outcome.value
+                is Outcome.Failure -> {
+                    unread++
+                    return@filter false
+                }
+            }
+            when {
+                feed.sensitive -> { sensitive++; false }
+                feed.signedInOnly -> { signedInOnly++; false }
+                else -> true
+            }
+        }
+        val leftOut = (if (sensitive > 0) ", $sensitive marked sensitive left out" else "") +
+            (if (signedInOnly > 0) ", $signedInOnly asking readers to sign in left out" else "") +
+            (if (unread > 0) ", $unread not reached" else "")
+        return kept to leftOut
+    }
+
+    /**
+     * What was added, said in one line, then [leftOut]; null when the file has settings at most.
+     * https://raw.githubusercontent.com/jonjomckay/fritter/master/lib/import_data_model.dart#importData
+     */
+    private fun importData(data: SubscriptionCodec.SettingsData, leftOut: String): String? {
+        val entries = data.userSubscriptions
+        // One account or one folder said in the singular.
+        // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/settings/SettingsViewModel.kt#importAccounts
+        val added = accounts.addAll(entries)
+        val already = entries.size - added
+        data.subscriptionGroups.forEach { accounts.createFolder(it) }
+        val folders = (entries.mapNotNull { it.folder } + data.subscriptionGroups).distinctBy { it.lowercase() }.size
+        val posts = marks.importData(data.tweets)
+        val words = muted.addMutedWords(data.mutedWords)
+        val resources = context.resources
+        val more = listOfNotNull(
+            if (folders > 0) resources.getQuantityString(R.plurals.folders_count, folders, folders.toString()) else null,
+            if (posts > 0) resources.getQuantityString(R.plurals.posts_count, posts, posts) else null,
+            if (words > 0) resources.getQuantityString(R.plurals.muted_words, words, words) else null
+        ).joinToString(", ")
+        return when {
+            entries.isNotEmpty() || leftOut.isNotEmpty() ->
+                resources.getQuantityString(R.plurals.followed_new_accounts, added, added.toString()) +
+                    (if (already > 0) ", $already already followed" else "") +
+                    (if (folders > 0) ", in $more" else if (more.isNotEmpty()) ", $more" else "") + leftOut
+            more.isNotEmpty() -> "Restored $more"
+            data.tweets.liked.isNotEmpty() || data.tweets.archived.isNotEmpty() || data.mutedWords.isNotEmpty() -> "Nothing new in that file"
+            else -> null
+        }
+    }
+
+    /** The settings of the file just read, when they differ from this phone's: the page asks before they are used. */
+    private val _settingsToImport = MutableStateFlow<JsonObject?>(null)
+    val settingsToImport: StateFlow<JsonObject?> = _settingsToImport.asStateFlow()
+
+    fun keepSettings() {
+        _settingsToImport.value = null
+    }
+
+    fun importSettings() {
+        val settings = _settingsToImport.value ?: return
+        store.update { SubscriptionCodec.fromMap(it, settings) }
+        _settingsToImport.value = null
     }
 
     val settings: StateFlow<Settings> = store.settings

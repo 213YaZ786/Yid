@@ -135,7 +135,7 @@ class SearchScreenshotTest : ScreenshotBase() {
     private val arabicQueries = listOf("طريق الجبل", "نورة", "أي الأكواخ على الحافة العليا تبقى مفتوحة بعد أول ثلج", "عاصفة")
 
     @Composable
-    private fun Recent(queries: List<String>) {
+    private fun Recent(queries: List<String>, author: String? = null) {
         SearchContent(
             state = SearchUiState(query = "", loaded = true, savedCount = 1284, results = emptyList()),
             typed = "",
@@ -145,8 +145,20 @@ class SearchScreenshotTest : ScreenshotBase() {
             onOpenFeed = {},
             onDownload = { _, _ -> },
             focusRequest = false,
-            recentSearchQueries = queries
+            recentSearchQueries = queries,
+            author = author
         )
+    }
+
+    // Point 72: Search opened from an account, its field naming it, over the same recent searches; a long handle at
+    // 200 % and on a narrow phone. Bluesky's ProfileSearchScreen gives its field the same words:
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/Profile/ProfileSearch.tsx#ProfileSearchScreen
+    @Test
+    fun account() = capture("search_account", phoneOnly = true) { Recent(recentSearchQueries, "trail.example.com") }
+
+    @Test
+    fun accountEdge() = captureEdge("search_account", smallest = true) {
+        Recent(recentSearchQueries, "a-very-long-handle-for-a-trail-trust.bsky.social")
     }
 
     @Test

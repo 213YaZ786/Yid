@@ -42,11 +42,21 @@ internal object BskyParser {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** A profile and one page of its posts, from getProfile and getAuthorFeed. */
-    fun feed(profileJson: String?, feedJson: String, actor: String, nowMillis: Long): Feed {
+    /**
+     * A profile and one page of its posts, from getProfile and getAuthorFeed read with [filter]. Bluesky's _filter
+     * looks at a page of posts_and_author_threads alone: the author's replies with a picture belong to the media grid.
+     */
+    fun feed(
+        profileJson: String?,
+        feedJson: String,
+        actor: String,
+        nowMillis: Long,
+        filter: String = BskyApi.POSTS_AND_AUTHOR_THREADS
+    ): Feed {
         val profile = profileJson?.let { obj(it) }
         val page = obj(feedJson) ?: JsonObject(emptyMap())
-        val posts = filter(page.array("feed").mapNotNull { it as? JsonObject }, profile?.text("did")).mapNotNull(::feedItem)
+        val feed = page.array("feed").mapNotNull { it as? JsonObject }
+        val posts = (if (filter == BskyApi.POSTS_AND_AUTHOR_THREADS) filter(feed, profile?.text("did")) else feed).mapNotNull(::feedItem)
         // The account's own labels: labelled, or asking for signed-in readers, nothing of it is shown (FeedRepository).
         val account = decideAccount(profile)
         return Feed(

@@ -25,11 +25,20 @@ object Routes {
     const val SEARCH = "search"
 
     /**
-     * Search with its field already filled (a tag tapped in a post): the optional query argument of Navigation's
-     * Kotlin DSL, as POST_PATTERN's `from`.
+     * Search with its field already filled (query, a tag tapped in a post) or limited to an account's posts (author),
+     * both optional arguments of Navigation's Kotlin DSL, as POST_PATTERN's `from`.
      * https://developer.android.com/guide/navigation/design/kotlin-dsl
      */
-    const val SEARCH_PATTERN = "search?query={query}"
+    const val SEARCH_PATTERN = "search?query={query}&author={author}"
+
+    /**
+     * Search with [q] typed in, or limited to [name]'s posts (requests.md point 72), Bluesky's ProfileSearch route.
+     * https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/Profile/ProfileSearch.tsx#ProfileSearchScreen
+     * not ported: ProfileSearchScreen (in app/src/main/java/com/yid/app/feature/search/SearchScreen.kt#SearchScreen)
+     */
+    fun search(q: String): String = "search?query=${Uri.encode(q)}"
+    fun profileSearch(name: String): String = "search?author=${Uri.encode(name)}"
+
     const val SAVED_MEDIA = "savedmedia"
     const val FOLDERS = "folders"
 

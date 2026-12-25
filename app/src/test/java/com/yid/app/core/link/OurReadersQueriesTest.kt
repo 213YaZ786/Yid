@@ -30,17 +30,20 @@ class OurReadersQueriesTest {
         }
     }
 
+    // Translate, in a post's long press (point 70).
+    private val language = ProcessTextIntentActionsHandler.language.packageName
+
     private val others = OurReaders.readers.map { it.packageName }.filter { it != "com.yid.app" }
 
     @Test
-    fun `the release manifest sees Store and the three other readers`() {
+    fun `the release manifest sees Store, Language and the three other readers`() {
         assertEquals(setOf("com.mtga.app", "com.linkedout.app", "com.frontr.app"), others.toSet())
-        assertEquals((others + "com.yaz.store").toSet(), queriedPackages("main"))
+        assertEquals((others + "com.yaz.store" + language).toSet(), queriedPackages("main"))
     }
 
     @Test
     fun `the debug manifest sees their debug builds`() {
-        assertEquals((others.map { "$it.debug" } + "com.yaz.store.debug").toSet(), queriedPackages("debug"))
+        assertEquals((others.map { "$it.debug" } + "com.yaz.store.debug" + "$language.debug").toSet(), queriedPackages("debug"))
     }
 
     private companion object {

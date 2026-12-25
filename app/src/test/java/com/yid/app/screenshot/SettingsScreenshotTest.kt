@@ -1,26 +1,35 @@
 package com.yid.app.screenshot
 
+import android.net.Uri
+import android.os.Looper
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yid.app.data.accounts.SubscriptionCodec
+import com.yid.app.data.settings.Settings
 import com.yid.app.data.settings.SettingsStore
 import com.yid.app.di.appModule
 import com.yid.app.feature.settings.RefreshDialog
 import com.yid.app.feature.settings.SettingsScreen
+import com.yid.app.feature.settings.SettingsViewModel
 import com.yid.app.ui.component.SyncFrequency
+import java.io.File
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.android.ext.koin.androidContext
+import org.koin.androidx.compose.koinViewModel
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -94,7 +103,29 @@ class SettingsScreenshotTest : ScreenshotBase() {
     fun storage() = screen("settings_storage", open = "Storage")
 
     @Test
-    fun accountsFile() = screen("settings_accounts_file", open = "Accounts file")
+    fun accountsFile() = screen("settings_accounts_file", open = "Backup")
+
+    // Point 73: a file with other settings than the phone's asks before it uses them, drawn over the real page. The
+    // file is picked by its address, as this app's own import test does:
+    // https://github.com/213YaZ786/Yid/blob/main/app/src/test/java/com/yid/app/data/repository/FollowLabelledTest.kt#FollowLabelledTest
+    @Test
+    fun restoreDialog() {
+        val file = File(compose.activity.cacheDir, "backup.json")
+        file.writeText(SubscriptionCodec.export(emptyList(), emptyList(), settings = Settings(pureBlack = true, glass = false)))
+        lateinit var model: SettingsViewModel
+        capture("settings_restore_dialog", window = true, interact = {
+            model.importAccounts(Uri.fromFile(file))
+            compose.waitUntil(10_000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                model.settingsToImport.value != null
+            }
+            compose.waitForIdle()
+            compose.onNodeWithText("Use this file's settings?").assertExists()
+        }) {
+            model = koinViewModel()
+            SettingsScreen(onOpenDebugLog = {}, onOpenWelcome = {}, onOpenSavedMedia = {}, viewModel = model)
+        }
+    }
 
     @Test
     fun about() = screen("settings_about", open = "About")

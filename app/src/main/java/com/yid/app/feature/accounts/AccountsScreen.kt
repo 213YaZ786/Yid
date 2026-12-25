@@ -496,7 +496,7 @@ fun AccountsScreen(
             }
 
             if (pack == null && rows.isEmpty() && trimmed.isEmpty()) {
-                item(key = "empty"){ EmptyState(Modifier.fillParentMaxHeight(0.7f)) }
+                item(key = "empty") { EmptyState(Modifier.fillParentMaxHeight(0.7f)) }
             } else if (folder != null && inFolder.isEmpty() && trimmed.isEmpty()) {
                 // Each state says its own words (requests.md point 38): a folder with no account.
                 item(key = "folder-empty") {

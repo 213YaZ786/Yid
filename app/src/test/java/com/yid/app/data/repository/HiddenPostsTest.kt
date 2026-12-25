@@ -31,7 +31,7 @@ import java.io.File
 // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/test/java/com/yid/app/data/repository/SensitivePostsTest.kt#setUp
 /**
  * Reposts and quotes hidden for one account (requests.md point 64): gone from Home, its folders and the notices, kept in
- * the cache, back when the choice is undone, and never written in the exported file. Then an author's thread (point 61):
+ * the cache, back when the choice is undone, and out of what the other apps read in the exported file. Then an author's thread (point 61):
  * in Home, never a notice for each of its posts.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -139,12 +139,13 @@ class HiddenPostsTest {
     }
 
     @Test
-    fun `the exported file stays as it was`() {
+    fun `the exported file keeps the fields the other apps read alone`() {
         val plain = FollowedAccount("nasa.gov", folder = "Space")
         val folders = listOf(FollowedAccount.MAIN, "Space")
-        assertEquals(
-            SubscriptionCodec.export(listOf(plain), folders, nowMillis = 0),
-            SubscriptionCodec.export(listOf(plain.copy(hideReposts = true, hideQuotes = true)), folders, nowMillis = 0)
-        )
+        // Our own choices are under "yid" alone (point 73), the keys the other apps read are the same without them.
+        val files = listOf(plain, plain.copy(hideReposts = true, hideQuotes = true))
+            .map { SubscriptionCodec.export(listOf(it), folders, nowMillis = 0).substringBefore(",\"yid\":") }
+        assertEquals(files[0], files[1])
+        assertTrue(files[0].endsWith("]"))
     }
 }

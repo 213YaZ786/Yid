@@ -109,7 +109,8 @@ class RealScreensScreenshotTest : ScreenshotBase() {
                 isFollowing = following,
                 onToggleFollow = {},
                 onOpenAvatar = {},
-                onOpenBanner = {}
+                onOpenBanner = {},
+                onOpenSearch = {}
             )
         }
     }

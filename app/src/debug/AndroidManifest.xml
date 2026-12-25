@@ -8,5 +8,7 @@
         <package android:name="com.mtga.app.debug" />
         <package android:name="com.linkedout.app.debug" />
         <package android:name="com.frontr.app.debug" />
+        <!-- Language's debug build, for Translate in a debug build. -->
+        <package android:name="com.yaz.language.debug" />
     </queries>
 </manifest>

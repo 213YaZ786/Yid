@@ -9,6 +9,7 @@ import com.yid.app.data.accounts.AccountStore
 import com.yid.app.data.bsky.BskyApi
 import com.yid.app.data.cache.FeedCache
 import com.yid.app.data.marks.PostMarks
+import com.yid.app.data.mute.MutedWordStore
 import com.yid.app.data.read.ReadMarks
 import com.yid.app.data.settings.SettingsStore
 import com.yid.app.feature.accounts.AccountsViewModel
@@ -155,7 +156,9 @@ class FollowLabelledTest {
         val list = File(context.cacheDir, "accounts.txt").apply {
             writeText("one.example.com\nbad.example.com\ntwo.example.com\nknown.example.com\n")
         }
-        val model = SettingsViewModel(settings, cache, accounts, OfflineMedia(context), context, feeds)
+        val model = SettingsViewModel(
+            settings, cache, accounts, OfflineMedia(context), context, feeds, PostMarks(context), MutedWordStore(context.filesDir)
+        )
         model.importAccounts(Uri.fromFile(list))
         until { model.message.value != null }
         assertEquals(listOf("known.example.com", "one.example.com", "two.example.com"), followed().sorted())

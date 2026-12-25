@@ -176,8 +176,15 @@ abstract class ScreenshotBase {
     // https://github.com/takahirom/roborazzi/blob/main/roborazzi-compose/src/main/java/com/github/takahirom/roborazzi/RoborazziCompose.kt#captureRoboImage
     // and the device by qualifiers, as captureMultiDevice
     // https://github.com/android/nowinandroid/blob/main/core/screenshot-testing/src/main/kotlin/com/google/samples/apps/nowinandroid/core/testing/util/ScreenshotHelper.kt#captureMultiDevice
-    // [smallest] adds the hardest window, 320 dp wide at 200 % text.
-    protected fun captureEdge(name: String, interact: () -> Unit = {}, smallest: Boolean = false, body: @Composable () -> Unit) {
+    // [smallest] adds the hardest window, 320 dp wide at 200 % text. [window] as in [capture], for what is drawn in a
+    // window of its own.
+    protected fun captureEdge(
+        name: String,
+        interact: () -> Unit = {},
+        smallest: Boolean = false,
+        window: Boolean = false,
+        body: @Composable () -> Unit
+    ) {
         val savedQualifiers = RuntimeEnvironment.getQualifiers()
         val savedFontScale = RuntimeEnvironment.getFontScale()
         try {
@@ -201,7 +208,7 @@ abstract class ScreenshotBase {
                 compose.waitForIdle()
                 interact()
                 val path = "src/test/screenshots/${name}_edge_${edge}.png"
-                compose.onRoot().captureRoboImage(path, roborazziOptions = options)
+                if (window) captureScreenRoboImage(path, roborazziOptions = options) else compose.onRoot().captureRoboImage(path, roborazziOptions = options)
                 checkScreen(path)
             }
         } finally {

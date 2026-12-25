@@ -145,7 +145,7 @@ fun YidApp() {
                 links.parse(uri)?.also { show(it) } != null ||
                     Uri.parse(uri).takeIf { it.host == "bsky.app" && it.path == "/search" }?.getQueryParameter("q")
                         ?.takeIf { it.isNotBlank() }
-                        ?.also { navController.navigate(Routes.SEARCH_PATTERN.replace("{query}", Uri.encode(it))) } != null
+                        ?.also { navController.navigate(Routes.search(it)) } != null
             },
             onRefused = { Toast.makeText(context, "Link not opened", Toast.LENGTH_SHORT).show() },
             intermediary = { asked = it }
@@ -234,6 +234,11 @@ private fun YidNavHost(navController: NavHostController) {
                         type = NavType.StringType
                         nullable = true
                         defaultValue = null
+                    },
+                    navArgument("author") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
                     }
                 )
             ) { entry ->
@@ -242,6 +247,7 @@ private fun YidNavHost(navController: NavHostController) {
                     SearchScreen(
                         onBack = { navController.popBackStack() },
                         initialQuery = entry.arguments?.getString("query"),
+                        author = entry.arguments?.getString("author"),
                         onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) },
                         onOpenPost = { post -> navController.navigate(Routes.post(post.id, post.cacheOwner())) }
                     )
@@ -265,7 +271,8 @@ private fun YidNavHost(navController: NavHostController) {
                         onOpenPost = { post ->
                             navController.navigate(Routes.post(post.id, entry.arguments?.getString("handle").orEmpty()))
                         },
-                        onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) }
+                        onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) },
+                        onOpenSearch = { handle -> navController.navigate(Routes.profileSearch(handle)) }
                     )
                 }
                 }

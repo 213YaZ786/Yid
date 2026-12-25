@@ -3,6 +3,11 @@
 # The app's own screens
 gutter | * | Banner | a profile's banner runs edge to edge, as Bluesky's
 ground | real_profile | no text, no role | the banner runs edge to edge, as Bluesky's
+ground | account_media | no text, no role | the banner runs edge to edge, as Bluesky's
+ground | account_search_action | no text, no role | the banner runs edge to edge, as Bluesky's
+contrast | account_media_edge_smallest | Photo | a cell under 96 dp is measured as an icon, and one flat colour stands for its photo
+contrast | account_media_edge_smallest | Fog in the valley | a cell under 96 dp is measured as an icon, and one flat colour stands for its photo
+cut | viewer_description_whole_edge_smallest | A white hut | the whole description scrolls inside its pane, as in Bluesky's viewer
 cut | * | @ | a post's author line stays on one line, as Bluesky's PostMeta
 cut | search_m | Dr. Alexandra Featherstonehaugh-Mountbatten | a post's author line stays on one line, as Bluesky's PostMeta
 cut | post_ | Dr. Alexandra Featherstonehaugh-Mountbatten | a post's author line stays on one line, as Bluesky's PostMeta

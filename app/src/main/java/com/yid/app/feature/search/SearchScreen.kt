@@ -63,11 +63,16 @@ import com.yid.app.R
 import com.yid.app.ui.icon.YidIcons
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import org.koin.core.parameter.parametersOf
 
 /**
  * Search through every post saved on this phone, instantly and offline. [onBack] stays in the route's signature: the
  * system back returns, the page has no arrow (point 49).
  * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+ *
+ * Opened from an account's page it is the same page with a fixed [author] and the account's name in the field, as
+ * Bluesky's ProfileSearch hands its shell fixedParams and an inputPlaceholder (requests.md point 72):
+ * https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/Profile/ProfileSearch.tsx#ProfileSearchScreen
  */
 @Composable
 fun SearchScreen(
@@ -76,7 +81,9 @@ fun SearchScreen(
     onOpenFeed: (String) -> Unit,
     /** A tag tapped in a post opens Search with it typed in. */
     initialQuery: String? = null,
-    viewModel: SearchViewModel = koinViewModel()
+    /** The account whose posts alone are searched. */
+    author: String? = null,
+    viewModel: SearchViewModel = koinViewModel { parametersOf(author) }
 ) {
     LaunchedEffect(initialQuery) { initialQuery?.let(viewModel::setQuery) }
     val state by viewModel.state.collectAsState()
@@ -101,7 +108,8 @@ fun SearchScreen(
         onRemoveItemClick = viewModel::onRemoveItemClick,
         onClearRecentSearches = viewModel::clearRecentSearches,
         readIds = readIds,
-        mutedWords = mutedWords
+        mutedWords = mutedWords,
+        author = author
     )
 }
 
@@ -125,7 +133,8 @@ internal fun SearchContent(
     onRemoveItemClick: (String) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
     readIds: Set<String> = emptySet(),
-    mutedWords: List<MutedWord> = emptyList()
+    mutedWords: List<MutedWord> = emptyList(),
+    author: String? = null
 ) {
     val folding = remember(typed, mutedWords) { mutedWordsBeside(typed, mutedWords) }
     var revealed by remember { mutableStateOf(setOf<String>()) }
@@ -158,7 +167,9 @@ internal fun SearchContent(
         state.results.isEmpty() -> "No saved post matches"
         else -> null
     }
-    val placeholder = if (state.loaded && state.savedCount > 0) {
+    val placeholder = if (author != null) {
+        "Search @$author"
+    } else if (state.loaded && state.savedCount > 0) {
         pluralStringResource(
             R.plurals.search_saved_posts, state.savedCount,
             java.text.NumberFormat.getIntegerInstance().format(state.savedCount)

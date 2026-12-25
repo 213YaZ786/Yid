@@ -1,15 +1,13 @@
 New
-See who quoted a post.
-Follow a starter pack or a list at once.
-Read an author's whole thread, and replies in the order you choose.
-Muted words work on every page.
-Hide an account's reposts or quotes.
-Copy a post's text.
-A Left-handed mode.
-A new background and account cards.
+An account's page has a Media grid and its own search.
+Translate a post with Language.
+Back up likes, muted words and settings too.
+Picture descriptions in the viewer, and Share.
+See who quoted a post. Follow a starter pack or a list at once.
+Read whole threads, replies in the order you choose.
+Mute words on every page. Hide an account's reposts or quotes.
+Copy a post's text. Left-handed layout. New background.
 
 Fixes
 No text stays black at night.
-The screen stays on during a video, and unplugging headphones pauses it.
 A muted video leaves your music playing.
-The double tap's 10 s shows on the side you tap.

@@ -9,6 +9,19 @@
         <item quantity="one">%d word</item>
         <item quantity="other">%d words</item>
     </plurals>
+    <!-- What a backup brought back: "Followed 2 new accounts, in 1 folder, 3 posts". -->
+    <plurals name="posts_count">
+        <item quantity="one">%d post</item>
+        <item quantity="other">%d posts</item>
+    </plurals>
+    <plurals name="folders_count">
+        <item quantity="one">%1$s folder</item>
+        <item quantity="other">%1$s folders</item>
+    </plurals>
+    <plurals name="followed_new_accounts">
+        <item quantity="one">Followed %1$s new account</item>
+        <item quantity="other">Followed %1$s new accounts</item>
+    </plurals>
     <plurals name="profile_followers">
         <item quantity="one">follower</item>
         <item quantity="other">followers</item>

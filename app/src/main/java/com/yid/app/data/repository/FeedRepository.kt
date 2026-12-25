@@ -108,6 +108,16 @@ class FeedRepository(
     }
 
     /**
+     * A page of the posts of [handle] that carry a media, for its grid. Never cached, so the posts kept stay the ones of
+     * its page: what is labelled is left out as loadFeed leaves it out, its stored copies too.
+     */
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/data/repository/FeedRepository.kt#loadFeed
+    suspend fun loadMedia(handle: String, cursor: String? = null): Outcome<Feed> =
+        leaveOutSensitive(api.feed(handle, cursor, BskyApi.POSTS_WITH_MEDIA)).also { outcome ->
+            if (outcome is Outcome.Success) forgetLeftOut(outcome.value.leftOut, null)
+        }
+
+    /**
      * A starter pack or a list with the accounts it offers. Never cached: whoever made it changes it when they like. One
      * labelled, or of a creator labelled or asking for signed-in readers, comes back marked, without a word or a name.
      */

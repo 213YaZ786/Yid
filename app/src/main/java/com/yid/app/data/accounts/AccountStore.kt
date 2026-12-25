@@ -79,7 +79,8 @@ class AccountStore(context: Context) {
      *
      * An account already followed keeps its folder, unless it sits in Main:
      * restoring a backup then puts back the folders the backup knew about
-     * without undoing a filing made on this phone since.
+     * without undoing a filing made on this phone since. What an account
+     * hides comes with a new one only, for the same reason.
      */
     @Synchronized
     fun addAll(entries: List<SubscriptionCodec.Entry>): Int {
@@ -99,7 +100,10 @@ class AccountStore(context: Context) {
             val known = byHandle[key]
             when {
                 known == null -> {
-                    byHandle[key] = FollowedAccount(handle = handle, folder = folderOf(entry), addedAtMillis = now)
+                    byHandle[key] = FollowedAccount(
+                        handle = handle, folder = folderOf(entry), addedAtMillis = now,
+                        hideReposts = entry.hideReposts, hideQuotes = entry.hideQuotes
+                    )
                     added++
                 }
                 known.folder == FollowedAccount.MAIN && entry.folder != null ->

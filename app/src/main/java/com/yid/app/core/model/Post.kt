@@ -112,7 +112,7 @@ data class MediaItem(
     val type: MediaType,
     /**
      * The author's description of the picture, read by a screen reader and
-     * shown nowhere. Null when the author wrote none. A default so a cache
+     * shown under it in the viewer. Null when the author wrote none. A default so a cache
      * written before this field still reads.
      */
     val altText: String? = null
