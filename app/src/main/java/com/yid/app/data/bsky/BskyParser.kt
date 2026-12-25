@@ -15,11 +15,13 @@ import com.yid.app.core.model.PostKind
 import com.yid.app.core.model.PostStats
 import com.yid.app.core.model.ProfileStats
 import com.yid.app.core.model.QuotedPost
+import com.yid.app.core.model.ReplySort
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -41,7 +43,7 @@ internal object BskyParser {
     fun feed(profileJson: String?, feedJson: String, actor: String, nowMillis: Long): Feed {
         val profile = profileJson?.let { obj(it) }
         val page = obj(feedJson) ?: JsonObject(emptyMap())
-        val posts = page.array("feed").mapNotNull { (it as? JsonObject)?.let(::feedItem) }
+        val posts = filter(page.array("feed").mapNotNull { it as? JsonObject }, profile?.text("did")).mapNotNull(::feedItem)
         // The account's own labels: labelled, or asking for signed-in readers, nothing of it is shown (FeedRepository).
         val account = decideAccount(profile)
         return Feed(
@@ -62,6 +64,142 @@ internal object BskyParser {
             sensitive = account.sensitive,
             signedInOnly = account.signedInOnly
         )
+    }
+
+    /**
+     * A page of posts and the author's own threads, without a reply to someone else: the server's filter leaves them
+     * out, and one that came through anyway stops here. [actor] is the account's did, or null on a page further back,
+     * read without the profile: a post's own author then stands for it.
+     */
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/lib/api/feed/author.ts#AuthorFeedAPI
+    // not ported: params (in app/src/main/java/com/yid/app/data/bsky/BskyApi.kt#feed)
+    // not ported: peekLatest (platform: no live new posts pill)
+    // not ported: fetch (in app/src/main/java/com/yid/app/data/bsky/BskyApi.kt#feed)
+    private fun filter(feed: List<JsonObject>, actor: String?): List<JsonObject> {
+        val posts = HashMap<String, JsonObject>()
+        feed.forEach { post -> post.obj("post")?.text("uri")?.let { uri -> posts.putIfAbsent(uri, post) } }
+        return feed.filter { post ->
+            val isReply = post.obj("reply") != null || post.obj("post")?.obj("record")?.obj("reply") != null
+            val isRepost = post.obj("reason")?.text("\$type") == REASON_REPOST
+            val isPin = post.obj("reason")?.text("\$type") == REASON_PIN
+            !isReply || isRepost || isPin || isAuthorReplyChain(actor ?: post.obj("post")?.obj("author")?.text("did"), post, posts)
+        }
+    }
+
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/lib/api/feed/author.ts#isAuthorReplyChain
+    // Its walk up to the parent is a loop here: an answer from outside must not choose how deep a call goes. The first
+    // post of the thread counts too, as feed-manip.ts's areSameAuthor has it.
+    private fun isAuthorReplyChain(actor: String?, post: JsonObject, posts: Map<String, JsonObject>): Boolean {
+        val seen = HashSet<String>()
+        var current = post
+        while (true) {
+            // current post is by a different user (shouldn't happen)
+            if (current.obj("post")?.obj("author")?.text("did") != actor) return false
+            // reply parent, or the first post of the thread, is by a different user
+            for (key in listOf("parent", "root")) {
+                val author = replyAuthor(current, key)
+                if (author != null && author != actor) return false
+            }
+            val replyParent = current.obj("reply")?.obj("parent")?.text("uri") ?: return true
+            // A top-level post that matches the parent of the current post. None: the only record is the one checked above.
+            val parentPost = posts[replyParent] ?: return true
+            if (!seen.add(replyParent)) return true
+            // Walk up to parent
+            current = parentPost
+        }
+    }
+
+    // The author named by areSameAuthor for one end of a reply, or the did of its address when the post itself is gone:
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/lib/api/feed-manip.ts#areSameAuthor
+    private fun replyAuthor(post: JsonObject, key: String): String? {
+        val parentAuthor = post.obj("reply")?.obj(key)?.obj("author")?.text("did")
+        if (parentAuthor != null) return parentAuthor
+        val uri = post.obj("reply")?.obj(key)?.text("uri") ?: post.obj("post")?.obj("record")?.obj("reply")?.obj(key)?.text("uri")
+        return uri?.removePrefix("at://")?.substringBefore('/')?.takeIf { it.startsWith("did:") }
+    }
+
+    /**
+     * A post with the posts it answers, its author's own thread and the replies in the order [sort], from
+     * getPostThreadV2: a flat list whose depth is under 0 above the post, 0 for it and over 0 below. Null when the
+     * answer has not that shape. A post gone or blocked has no main; one whose author asks for signed-in readers says so.
+     */
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/usePostThread/traversal.ts#sortAndAnnotateThreadItems
+    // A flat list becomes the groups of a Conversation, in one pass over at most MAX_THREAD_ITEMS items.
+    // not ported: buildThread (in app/src/main/java/com/yid/app/feature/post/PostDetailScreen.kt#PostPage)
+    fun conversationV2(threadJson: String, sort: ReplySort): Conversation? {
+        val data = obj(threadJson) ?: return null
+        val all = (data["thread"] as? JsonArray ?: return null).mapNotNull { it as? JsonObject }
+        val thread = all.take(MAX_THREAD_ITEMS)
+        val anchor = thread.indexOfFirst { it.int("depth") == 0 }
+        if (anchor < 0) return null
+        val empty = Conversation(emptyList(), null, emptyList(), emptyList(), BskyApi.HOST, sort = sort)
+        when (thread[anchor].obj("value")?.text("\$type")) {
+            THREAD_ITEM_NO_UNAUTHENTICATED -> return empty.copy(signedInOnly = true)
+            THREAD_ITEM_NOT_FOUND, THREAD_ITEM_BLOCKED -> return empty
+        }
+        val main = threadPost(thread[anchor]) ?: return null
+        val author = authorDid(thread[anchor])
+        val seen = hashSetOf(main.id)
+
+        val ancestors = ArrayDeque<Post>()
+        // Parents are ignored until we find the anchor post, then we walk _up_ from there, to the first one missing.
+        for (pi in anchor - 1 downTo 0) {
+            val parent = threadPost(thread[pi]) ?: break
+            if (seen.add(parent.id)) ancestors.addFirst(parent)
+        }
+
+        val continuation = mutableListOf<Post>()
+        val replies = mutableListOf<MutableList<Post>>()
+        var moreReplies = all.size > thread.size || data.flag("hasOtherReplies") || thread[anchor].moreReplies()
+        // The depth the last reply without a parent on screen stands at; 0 until there is one.
+        var branchDepth = 0
+        var i = anchor + 1
+        while (i < thread.size) {
+            val item = thread[i]
+            val depth = item.int("depth") ?: 1
+            val post = threadPost(item)
+            val hidden = item.obj("value")?.flag("hiddenByThreadgate") == true
+            if (post == null || hidden) {
+                // Unavailable or hidden by the author: it goes with what answers it.
+                if (hidden) moreReplies = true
+                i = getBranch(thread, i, depth) + 1
+                continue
+            }
+            if (item.moreReplies()) moreReplies = true
+            if (seen.add(post.id)) {
+                if (item.obj("value")?.flag("opThread") == true && authorDid(item) == author) {
+                    continuation += post
+                    branchDepth = 0
+                } else if (branchDepth == 0 || depth <= branchDepth) {
+                    replies += mutableListOf(post)
+                    branchDepth = depth
+                } else {
+                    replies.last() += post
+                }
+            }
+            i++
+        }
+        return empty.copy(ancestors = ancestors.toList(), main = main, continuation = continuation, replies = replies, moreReplies = moreReplies)
+    }
+
+    /** The post of a thread item, null when it is missing, blocked or kept for signed-in readers. */
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/usePostThread/traversal.ts#sortAndAnnotateThreadItems
+    private fun threadPost(item: JsonObject): Post? =
+        item.obj("value")?.takeIf { it.text("\$type") == THREAD_ITEM_POST }?.obj("post")?.let(::postView)
+
+    private fun authorDid(item: JsonObject): String? = item.obj("value")?.obj("post")?.obj("author")?.text("did")
+
+    private fun JsonObject.moreReplies(): Boolean = (obj("value")?.int("moreReplies") ?: 0) > 0
+
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/usePostThread/traversal.ts#getBranch
+    /** The last index of the "branch" of a thread that starts at [branchStartIndex]: a parent and its children, not siblings. */
+    private fun getBranch(thread: List<JsonObject>, branchStartIndex: Int, branchStartDepth: Int): Int {
+        var end = branchStartIndex
+        for (ci in branchStartIndex + 1 until thread.size) {
+            val next = thread[ci]
+            if ((next.int("depth") ?: 1) > branchStartDepth) end = ci else break
+        }
+        return end
     }
 
     /** A post with the posts it answers and the replies under it, from getPostThread. */
@@ -106,7 +244,9 @@ internal object BskyParser {
             main = main,
             continuation = continuation,
             replies = chains,
-            host = BskyApi.HOST
+            host = BskyApi.HOST,
+            // This call says nothing of what it leaves out: the way to the rest stays offered.
+            moreReplies = true
         )
     }
 
@@ -576,13 +716,22 @@ internal object BskyParser {
     private fun JsonObject.array(key: String): List<JsonElement> = (this[key] as? JsonArray).orEmpty()
     private fun JsonObject.text(key: String): String? =
         (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() }
+    // https://raw.githubusercontent.com/Kotlin/kotlinx.serialization/master/formats/json/commonMain/src/kotlinx/serialization/json/JsonElement.kt#booleanOrNull
+    private fun JsonObject.flag(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull == true
     private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.content?.toLongOrNull()
     private fun JsonObject.int(key: String): Int? = long(key)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
 
     private val JOINED = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH).withZone(ZoneOffset.UTC)
 
     private const val THREAD_POST = "app.bsky.feed.defs#threadViewPost"
-    private const val REASON_REPOST = "app.bsky.feed.defs#reasonRepost"
+    private const val THREAD_ITEM_POST = "app.bsky.unspecced.defs#threadItemPost"
+    private const val THREAD_ITEM_NO_UNAUTHENTICATED = "app.bsky.unspecced.defs#threadItemNoUnauthenticated"
+    private const val THREAD_ITEM_NOT_FOUND = "app.bsky.unspecced.defs#threadItemNotFound"
+    private const val THREAD_ITEM_BLOCKED = "app.bsky.unspecced.defs#threadItemBlocked"
+
+    /** The most items read from one thread: more than ten levels of the page's own requests hold, never a list without end. */
+    private const val MAX_THREAD_ITEMS = 500
+    private const val REASON_REPOST ="app.bsky.feed.defs#reasonRepost"
     private const val REASON_PIN = "app.bsky.feed.defs#reasonPin"
     private const val FACET_LINK = "app.bsky.richtext.facet#link"
     private const val FACET_MENTION = "app.bsky.richtext.facet#mention"

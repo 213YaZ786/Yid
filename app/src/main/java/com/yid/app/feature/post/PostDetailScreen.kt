@@ -65,6 +65,17 @@ import com.yid.app.data.settings.SettingsStore
 import com.yid.app.core.link.LinkRouter
 import com.yid.app.core.model.Post
 import com.yid.app.core.model.PostStats
+import com.yid.app.core.model.ReplySort
+import com.yid.app.data.mute.MutedWordStore
+import com.yid.app.ui.component.DropdownMenuGroup
+import com.yid.app.ui.component.FeedFooter
+import com.yid.app.ui.component.GlassMenu
+import com.yid.app.ui.component.ListFooter
+import com.yid.app.ui.component.LocalLeftHanded
+import com.yid.app.ui.component.MenuPill
+import com.yid.app.ui.component.MutedPost
+import com.yid.app.ui.component.OneHandedMode
+import com.yid.app.ui.component.SelectableDropdownMenuItem
 import com.yid.app.feature.media.MediaViewer
 import com.yid.app.feature.settings.SettingsIcons
 import com.yid.app.ui.component.Avatar
@@ -131,7 +142,10 @@ fun PostDetailScreen(
                 onOpenProfile = onOpenProfile,
                 onOpenPost = onOpenPost,
                 onRetry = viewModel::retryThread,
-                shareLink = viewModel.shareLink(post)
+                shareLink = viewModel.shareLink(post),
+                replies = state.replies,
+                onSort = { viewModel.refresh(it) },
+                onRetrySort = { viewModel.refresh(state.replies.sort, retry = true) }
             )
             state.missing -> {
                 val error = (state.thread as? ThreadState.Failed)?.error
@@ -181,7 +195,10 @@ internal fun PostPage(
     onOpenProfile: (String) -> Unit,
     onOpenPost: (Post) -> Unit,
     onRetry: () -> Unit,
-    shareLink: String
+    shareLink: String,
+    replies: RepliesUiState = RepliesUiState(),
+    onSort: (ReplySort) -> Unit = {},
+    onRetrySort: () -> Unit = {}
 ) {
     FloatingFrame(
         bottom = navigationBarBottom(),
@@ -197,7 +214,10 @@ internal fun PostPage(
             onOpenProfile = onOpenProfile,
             onOpenPost = onOpenPost,
             onRetry = onRetry,
-            shareLink = shareLink
+            shareLink = shareLink,
+            replies = replies,
+            onSort = onSort,
+            onRetrySort = onRetrySort
         )
     }
 }
@@ -215,13 +235,18 @@ private fun ConversationView(
     onOpenProfile: (String) -> Unit,
     onOpenPost: (Post) -> Unit,
     onRetry: () -> Unit,
-    shareLink: String
+    shareLink: String,
+    replies: RepliesUiState = RepliesUiState(),
+    onSort: (ReplySort) -> Unit = {},
+    onRetrySort: () -> Unit = {}
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val downloader: MediaDownloader = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
+    val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
+    var revealed by remember { mutableStateOf(setOf<String>()) }
     var viewing by remember { mutableStateOf<Pair<Post, Int>?>(null) }
     val conversation = (thread as? ThreadState.Ready)?.conversation
 
@@ -237,16 +262,19 @@ private fun ConversationView(
 
     @Composable
     fun ReplyCard(item: Post, modifier: Modifier = Modifier) {
-        PostCard(
-            post = item,
-            onClick = { onOpenPost(item) },
-            onOpenProfile = onOpenProfile,
-            onOpenLink = { uriHandler.openUri(it) },
-            onDownload = { downloader.download(it, item.authorHandle, item.permalink) },
-            showStats = settings.showCounts,
-            onOpenMedia = { index -> viewing = item to index },
-            modifier = modifier
-        )
+        // The posts around the one opened fold on a muted word as in the feeds, never the one opened (requests.md point 63).
+        MutedPost(item, mutedWords, revealed, onReveal = { revealed = revealed + it }, modifier = modifier) {
+            PostCard(
+                post = item,
+                onClick = { onOpenPost(item) },
+                onOpenProfile = onOpenProfile,
+                onOpenLink = { uriHandler.openUri(it) },
+                onDownload = { downloader.download(it, item.authorHandle, item.permalink) },
+                showStats = settings.showCounts,
+                onOpenMedia = { index -> viewing = item to index },
+                modifier = modifier
+            )
+        }
     }
 
     // The list under FloatingFrame's padding, the post 16 dp under the status bar (Frontr's ConversationView :271-281).
@@ -334,7 +362,7 @@ private fun ConversationView(
 
             is ThreadState.Ready -> {
                 val chains = thread.conversation.replies
-                if (chains.isEmpty()) {
+                if (chains.isEmpty() && !thread.conversation.moreReplies) {
                     item(key = "noreplies") {
                         Box(gutter.fillParentMaxHeight(0.5f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Text(
@@ -346,10 +374,27 @@ private fun ConversationView(
                         }
                     }
                 } else {
-                    // The count of the replies read, once, in place of the old "Replies" label (plural resource).
-                    val count = chains.sumOf { it.size }
-                    item(key = "replieslabel") {
-                        SectionLabel(compactCount(count) + " " + pluralStringResource(R.plurals.post_replies, count))
+                    // The heading names the replies and holds their order, never their count: that is said once, in the
+                    // post's row of counts. The older call knows no order, so its replies have the heading alone.
+                    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/PostThread/components/HeaderDropdown.tsx#HeaderDropdown
+                    if (chains.isNotEmpty()) item(key = "replies") {
+                        val leftHanded = LocalLeftHanded.current
+                        val sort = replies.sort.takeIf { thread.conversation.sort != null }
+                        if (sort == null) SectionLabel("Replies") else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            // Left-handed, the menu is laid first, as the kit's rows do (ui/component/OneHanded.kt).
+                            if (leftHanded) Box(Modifier.padding(start = PageGutter)) { HeaderDropdown(sort = sort, setSort = onSort) }
+                            SectionLabel("Replies", Modifier.weight(1f))
+                            if (!leftHanded) Box(Modifier.padding(end = PageGutter)) { HeaderDropdown(sort = sort, setSort = onSort) }
+                        }
+                    }
+                    // Another order being asked, or refused: said here, over the replies that stay.
+                    if (replies.loading || replies.error != null) item(key = "reorder") {
+                        ListFooter(
+                            footer = if (replies.loading) FeedFooter.Loading else FeedFooter.Retry,
+                            more = "",
+                            failed = null,
+                            onLoadMore = onRetrySort
+                        )
                     }
                     chains.forEachIndexed { chainIndex, chain ->
                         chain.forEachIndexed { index, reply ->
@@ -360,7 +405,8 @@ private fun ConversationView(
                             }
                         }
                     }
-                    item(key = "more") {
+                    // Only when the answer says replies are missing from it (requests.md point 62).
+                    if (thread.conversation.moreReplies) item(key = "more") {
                         Box(gutter.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                             BoldButton(onClick = { LinkRouter.openOutside(context, post.permalink) }) {
                                 Text("See all replies on Bluesky")
@@ -374,13 +420,44 @@ private fun ConversationView(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+private fun SectionLabel(text: String, modifier: Modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
         color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = PageGutter, end = PageGutter, top = 16.dp, bottom = 4.dp)
+        modifier = modifier.padding(horizontal = PageGutter)
     )
+}
+
+// https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/PostThread/components/HeaderDropdown.tsx#HeaderDropdown
+// Bluesky's thread options: a trigger with the sliders icon and a menu whose sorting rows carry the chosen one. The trigger
+// is the kit's MenuPill, so it says the order it holds. "Show replies as" (view, setView) stays out: the page has the
+// linear view alone.
+/** The order of the replies, picked for this page. */
+@Composable
+private fun HeaderDropdown(sort: ReplySort, setSort: (ReplySort) -> Unit) {
+    val label = { item: ReplySort ->
+        when (item) {
+            ReplySort.TOP -> "Most liked"
+            ReplySort.NEWEST -> "Newest"
+            ReplySort.OLDEST -> "Oldest"
+        }
+    }
+    var open by remember { mutableStateOf(false) }
+    Box {
+        MenuPill(icon = YidIcons.Tune, label = label(sort), expanded = open, onClick = { open = true }, trailingIcon = YidIcons.ExpandMore)
+        GlassMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuGroup(index = 0, count = 1) {
+                ReplySort.entries.forEach { item ->
+                    val onPress = {
+                        open = false
+                        setSort(item)
+                    }
+                    SelectableDropdownMenuItem(selected = sort == item, onClick = onPress, text = label(item))
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -514,10 +591,13 @@ private fun PostBody(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically
         ) {
-            post.stats?.takeIf { showCounts }?.let { StatsRow(it) }
+            // Left-handed, the actions come first, on the start side, the counts after them (ui/component/OneHanded.kt).
+            val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+            val counts: @Composable () -> Unit = { post.stats?.takeIf { showCounts }?.let { StatsRow(it) } }
+            if (oneHandedMode == OneHandedMode.END) counts()
             Row(
                 Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, if (oneHandedMode == OneHandedMode.START) Alignment.Start else Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Share and copy hand out the post's bsky.app address.
@@ -533,6 +613,7 @@ private fun PostBody(
                     Icon(SettingsIcons.Link, contentDescription = "Copy link")
                 }
             }
+            if (oneHandedMode == OneHandedMode.START) counts()
         }
     }
 }

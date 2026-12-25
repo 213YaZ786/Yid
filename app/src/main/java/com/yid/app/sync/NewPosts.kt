@@ -1,6 +1,7 @@
 package com.yid.app.sync
 
 import com.yid.app.core.model.Post
+import com.yid.app.core.model.PostKind
 
 /**
  * Decides which posts are worth a notification. Pure, so it can be run
@@ -36,7 +37,9 @@ object NewPosts {
         posts.filter { post ->
             post.id !in known.ids &&
                 post.publishedAtMillis > floor &&
-                !post.isPinned
+                !post.isPinned &&
+                // The next posts of an author's own thread: its first post is the news, ten more would ring for one.
+                post.kind != PostKind.REPLY
         }
     }
         .distinctBy { it.id }

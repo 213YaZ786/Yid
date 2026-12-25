@@ -6,8 +6,10 @@ import com.yid.app.core.common.AppError
 import com.yid.app.core.common.Outcome
 import com.yid.app.core.model.Conversation
 import com.yid.app.core.model.Post
+import com.yid.app.core.model.ReplySort
 import com.yid.app.data.cache.FeedCache
 import com.yid.app.data.repository.FeedRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +21,18 @@ sealed interface ThreadState {
     data class Failed(val error: AppError) : ThreadState
 }
 
+// A profile's reading state, for the replies under a post:
+// https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/feed/FeedViewModel.kt#FeedUiState
+/**
+ * What the replies are doing: the order picked for this page ([sort]), being asked ([loading]) or refused ([error])
+ * while the replies on screen stay.
+ */
+data class RepliesUiState(
+    val sort: ReplySort = ReplySort.TOP,
+    val loading: Boolean = false,
+    val error: AppError? = null
+)
+
 data class PostDetailUiState(
     val post: Post? = null,
     val lookingUp: Boolean = true,
@@ -26,7 +40,8 @@ data class PostDetailUiState(
     /** Labelled sensitive by Bluesky (FeedRepository.loadConversation kept nothing of it): the page says so alone. */
     val sensitive: Boolean = false,
     /** Its author asks for signed-in readers: the page says so alone. */
-    val signedInOnly: Boolean = false
+    val signedInOnly: Boolean = false,
+    val replies: RepliesUiState = RepliesUiState()
 ) {
     /** Neither the phone nor the server could produce the post. */
     val missing: Boolean get() = post == null && !lookingUp && thread !is ThreadState.Loading
@@ -71,6 +86,8 @@ class PostDetailViewModel(
     fun reload() {
         val id = loadedId ?: return
         loadedId = null
+        sortJob?.cancel()
+        shownSort = ReplySort.TOP
         _state.value = PostDetailUiState()
         load(id, hint)
     }
@@ -81,19 +98,60 @@ class PostDetailViewModel(
         viewModelScope.launch { fetchThread() }
     }
 
+    /** The order the replies on screen came in, whatever order is being asked. */
+    private var shownSort = ReplySort.TOP
+    private var sortJob: Job? = null
+
+    // A profile's refresh, for the replies alone: what is on screen stays while they are read again.
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/feed/FeedViewModel.kt#refresh
+    /** Another order for this page's replies, or the refused one again ([retry]). The post and its thread stay as they are. */
+    fun refresh(sort: ReplySort, retry: Boolean = false) {
+        val current = _state.value
+        val feed = (current.thread as? ThreadState.Ready)?.conversation ?: return
+        if (if (retry) current.replies.loading else sort == current.replies.sort) return
+        sortJob?.cancel()
+        // Back to the order still on screen: nothing to ask.
+        val loading = sort != shownSort
+        _state.value = current.copy(replies = RepliesUiState(sort = sort, loading = loading))
+        if (!loading) return
+        val id = loadedId ?: return
+        sortJob = viewModelScope.launch {
+            when (val outcome = repository.loadConversation(id, sort)) {
+                is Outcome.Success -> {
+                    val merged = outcome.value
+                    if (merged.sensitive || merged.signedInOnly) return@launch hide(merged)
+                    RecentPosts.remember(merged.copy(main = null))
+                    shownSort = sort
+                    _state.value = _state.value.copy(
+                        thread = ThreadState.Ready(feed.copy(replies = merged.replies, moreReplies = merged.moreReplies, sort = merged.sort)),
+                        replies = RepliesUiState(sort = sort)
+                    )
+                }
+                is Outcome.Failure -> _state.value = _state.value.copy(
+                    replies = _state.value.replies.copy(loading = false, error = outcome.error)
+                )
+            }
+        }
+    }
+
+    // The two marks of a labelled answer, moved out of fetchThread:
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/post/PostDetailViewModel.kt#fetchThread
+    // not ported: fetchThread (in app/src/main/java/com/yid/app/feature/post/PostDetailViewModel.kt#fetchThread)
+    /** An answer says the post is not to be shown: everything on the page goes and the page says so alone. */
+    private fun hide(conversation: Conversation) {
+        _state.value = PostDetailUiState(
+            post = null, lookingUp = false, thread = ThreadState.Ready(conversation),
+            sensitive = conversation.sensitive, signedInOnly = conversation.signedInOnly
+        )
+    }
+
     private suspend fun fetchThread() {
         val id = loadedId ?: return
         when (val outcome = repository.loadConversation(id)) {
             is Outcome.Success -> {
                 val conversation = outcome.value
                 // Labelled: the copy the phone showed first (stored before the label was read) goes with the rest.
-                if (conversation.sensitive || conversation.signedInOnly) {
-                    _state.value = PostDetailUiState(
-                        post = null, lookingUp = false, thread = ThreadState.Ready(conversation),
-                        sensitive = conversation.sensitive, signedInOnly = conversation.signedInOnly
-                    )
-                    return
-                }
+                if (conversation.sensitive || conversation.signedInOnly) return hide(conversation)
                 RecentPosts.remember(conversation)
                 val known = _state.value.post
                 _state.value = _state.value.copy(

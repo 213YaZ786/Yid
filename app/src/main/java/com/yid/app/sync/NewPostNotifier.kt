@@ -17,6 +17,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.yid.app.MainActivity
 import com.yid.app.R
+import com.yid.app.core.link.BskyLink
 import com.yid.app.core.model.Post
 
 /**
@@ -166,7 +167,10 @@ class NewPostNotifier(private val context: Context) {
 
     /** The post's bsky.app address, handled by LinkRouter like any shared link, so it opens here. */
     private fun openPost(post: Post): PendingIntent {
-        val url = post.permalink
+        // A post whose address could not be built keeps its at:// id, which no filter of MainActivity takes: Android
+        // refuses an intent outside the filters, so the tap opens Home.
+        // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/core/link/BskyLink.kt#webUrl
+        val url = BskyLink.webUrl(post.id) ?: return openHome()
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url), context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(

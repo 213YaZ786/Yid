@@ -558,7 +558,8 @@ internal fun MediaBlock(post: Post, onDownload: (MediaItem) -> Unit, onOpen: (In
                         onDownload(item)
                     },
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
+                        // Left-handed, on the picture's other corner (OneHanded.kt).
+                        .align(if (LocalLeftHanded.current) Alignment.TopStart else Alignment.TopEnd)
                         .padding(6.dp)
                         .background(MaterialTheme.colorScheme.surface, CircleShape)
                         .size(32.dp)

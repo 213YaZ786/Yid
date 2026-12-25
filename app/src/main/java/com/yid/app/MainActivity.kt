@@ -8,6 +8,7 @@ import androidx.activity.compose.LocalActivity
 import com.yid.app.data.settings.Settings
 import com.yid.app.ui.glass.rememberGlassLook
 import com.yid.app.ui.glass.glassGround
+import com.yid.app.ui.component.LocalLeftHanded
 import com.yid.app.ui.glass.LocalGlass
 import android.content.Intent
 import android.graphics.Color
@@ -80,7 +81,7 @@ class MainActivity : ComponentActivity() {
  * https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/MainActivity.kt#LinkedOutSurface
  * Text and icons with no colour of their own take the page's text colour, as Material's Surface provides its content
  * colour to what it holds; without it Compose draws them in Material's default black, unreadable by night.
- * Yiḍ has no hidden check and no Left-handed setting: nothing is drawn under or over the app.
+ * Yiḍ has no hidden check: nothing is drawn under or over the app.
  */
 @Composable
 internal fun YidSurface(
@@ -121,7 +122,8 @@ internal fun YidSurface(
         val look = rememberGlassLook(MaterialTheme.colorScheme, settings.glass, quiet = true)
         CompositionLocalProvider(
             LocalGlass provides look,
-            LocalContentColor provides MaterialTheme.colorScheme.onBackground
+            LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+            LocalLeftHanded provides settings.leftHanded
         ) {
             Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
                 content()

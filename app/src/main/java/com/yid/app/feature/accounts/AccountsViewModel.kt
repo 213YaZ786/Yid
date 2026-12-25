@@ -34,7 +34,10 @@ data class AccountRow(
     /** Bluesky labels it: none of its posts is shown, its row says so. */
     val sensitive: Boolean = false,
     /** It asks for signed-in readers: none of its posts is shown, its row says so. */
-    val signedInOnly: Boolean = false
+    val signedInOnly: Boolean = false,
+    /** What the reader hid of it on Home, see [FollowedAccount]. */
+    val hideReposts: Boolean = false,
+    val hideQuotes: Boolean = false
 )
 
 /**
@@ -99,7 +102,9 @@ class AccountsViewModel(
                 lastPostMillis = summary?.lastPostMillis,
                 folder = account.folder,
                 sensitive = summary?.sensitive == true,
-                signedInOnly = summary?.signedInOnly == true
+                signedInOnly = summary?.signedInOnly == true,
+                hideReposts = account.hideReposts,
+                hideQuotes = account.hideQuotes
             )
         }.sortedBy { (it.name ?: it.handle).lowercase() }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -165,6 +170,15 @@ class AccountsViewModel(
             store.add(handle)
         }
     }
+
+    // https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/feature/accounts/AccountsViewModel.kt#unfollow
+    fun unfollow(handle: String) = store.remove(handle)
+
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/accounts/AccountsViewModel.kt#setFolder
+    // not ported: folder (in app/src/main/java/com/yid/app/feature/accounts/AccountsViewModel.kt#setFolder)
+    fun setHideReposts(handle: String, hide: Boolean) = store.setHideReposts(handle, hide)
+
+    fun setHideQuotes(handle: String, hide: Boolean) = store.setHideQuotes(handle, hide)
 
     /** Every folder, Main first. */
     val folders: StateFlow<List<String>> = store.folders

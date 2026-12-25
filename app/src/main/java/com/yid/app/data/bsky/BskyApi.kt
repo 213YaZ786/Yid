@@ -6,6 +6,7 @@ import com.yid.app.core.debug.RequestLog
 import com.yid.app.core.model.Actor
 import com.yid.app.core.model.Conversation
 import com.yid.app.core.model.Feed
+import com.yid.app.core.model.ReplySort
 import com.yid.app.core.network.ErrorMapper
 import com.yid.app.core.network.HostThrottle
 import io.ktor.client.HttpClient
@@ -52,7 +53,8 @@ class BskyApi(
             append("app.bsky.feed.getAuthorFeed?actor=").append(enc(actor))
             append("&limit=").append(PAGE_SIZE)
             // Replies to others are conversations, not the account's timeline.
-            append("&filter=posts_no_replies")
+            // The rest of a thread the author wrote is (requests.md point 61).
+            append("&filter=posts_and_author_threads")
             if (cursor == null) append("&includePins=true") else append("&cursor=").append(enc(cursor))
         }
         return when (val page = get(path, if (cursor == null) RequestLog.Kind.PROFILE else RequestLog.Kind.PAGE, actor)) {
@@ -61,12 +63,38 @@ class BskyApi(
         }
     }
 
-    suspend fun thread(atUri: String): Outcome<Conversation> =
-        when (val read = get("app.bsky.feed.getPostThread?uri=${enc(atUri)}&depth=$THREAD_DEPTH&parentHeight=$THREAD_PARENTS", RequestLog.Kind.THREAD)) {
+    /**
+     * The conversation around the post [anchor], from getPostThreadV2. That call is still "unspecced": when it alone
+     * fails (an HTTP error, an answer of another shape), the older getPostThread answers in its place, without an order.
+     * A dead network or a rate limit would refuse that one too, so it is not asked. [sort] asks for one order: the
+     * request then stands or falls alone, since no other call knows one.
+     */
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/usePostThread/index.ts#usePostThread
+    // not ported: usePostThread (in app/src/main/java/com/yid/app/data/bsky/BskyApi.kt#thread)
+    // not ported: placeholderData (in app/src/main/java/com/yid/app/feature/post/PostDetailViewModel.kt#load)
+    // not ported: mutator, additionalItemsQuery, getPostThreadOtherV2 (point 62)
+    suspend fun thread(anchor: String, sort: ReplySort? = null): Outcome<Conversation> {
+        val view = sort ?: ReplySort.TOP
+        val below = LINEAR_VIEW_BELOW
+        val branchingFactor = LINEAR_VIEW_BF
+        val query = get(
+            "app.bsky.unspecced.getPostThreadV2?anchor=${enc(anchor)}&above=true&below=$below&branchingFactor=$branchingFactor&sort=${view.query}",
+            RequestLog.Kind.THREAD
+        )
+        val data = (query as? Outcome.Success)?.let { BskyParser.conversationV2(it.value, view) }
+        if (data != null) {
+            return if (data.main != null || data.signedInOnly) Outcome.Success(data) else Outcome.Failure(AppError.PostUnavailable(HOST, GONE))
+        }
+        val error = (query as? Outcome.Failure)?.error
+        val enabled = error == null || error is AppError.ClientRefused || error is AppError.ServerError ||
+            error is AppError.AccountNotFound || error is AppError.AccountUnavailable
+        if (sort != null || !enabled) return Outcome.Failure(error ?: AppError.ServerError(HOST, 0))
+        return when (val read = get("app.bsky.feed.getPostThread?uri=${enc(anchor)}&depth=$THREAD_DEPTH&parentHeight=$THREAD_PARENTS", RequestLog.Kind.THREAD)) {
             is Outcome.Success -> BskyParser.conversation(read.value)?.let { Outcome.Success(it) }
-                ?: Outcome.Failure(AppError.PostUnavailable(HOST, "This post is gone or hidden from logged out readers"))
+                ?: Outcome.Failure(AppError.PostUnavailable(HOST, GONE))
             is Outcome.Failure -> read
         }
+    }
 
     /** People whose name or handle matches [query]. */
     suspend fun searchActors(query: String): Outcome<List<Actor>> =
@@ -111,6 +139,12 @@ class BskyApi(
         const val HOST = "public.api.bsky.app"
         private const val PAGE_SIZE = 30
         private const val SEARCH_SIZE = 12
+        private const val GONE = "This post is gone or hidden from logged out readers"
+
+        // Bluesky's linear view: ten levels under the post, one answer to each reply.
+        // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/state/queries/usePostThread/const.ts#LINEAR_VIEW_BELOW
+        private const val LINEAR_VIEW_BELOW = 10
+        private const val LINEAR_VIEW_BF = 1
         private const val THREAD_DEPTH = 3
         private const val THREAD_PARENTS = 10
     }

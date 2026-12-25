@@ -3,10 +3,14 @@ package com.yid.app.screenshot
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yid.app.core.model.Post
 import com.yid.app.core.model.PostStats
+import com.yid.app.data.mute.MutedWord
 import com.yid.app.di.appModule
 import com.yid.app.feature.search.SearchContent
 import com.yid.app.feature.search.SearchUiState
@@ -63,9 +67,18 @@ class SearchScreenshotTest : ScreenshotBase() {
         )
     )
 
+    // Point 63: "dawn" folds its post, "ridge" folds none, being what was typed.
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/test/java/com/yid/app/screenshot/SearchScreenshotTest.kt#SearchScreenshotTest
+    @Test
+    fun muted() = capture("search_muted", phoneOnly = true, interact = {
+        compose.onAllNodesWithText("Muted word", substring = true).assertCountEquals(1)
+        compose.onNodeWithText("Muted word: dawn").assertExists()
+    }) { Search(marked, "ridge path", listOf(MutedWord("dawn"), MutedWord("ridge"))) }
+
     @Composable
-    private fun Search(state: SearchUiState, typed: String) {
+    private fun Search(state: SearchUiState, typed: String, mutedWords: List<MutedWord> = emptyList()) {
         SearchContent(
+            mutedWords = mutedWords,
             state = state,
             typed = typed,
             showCounts = true,

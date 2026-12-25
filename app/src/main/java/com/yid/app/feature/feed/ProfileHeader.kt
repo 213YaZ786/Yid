@@ -76,6 +76,8 @@ import com.yid.app.core.model.Feed
 import com.yid.app.navigation.LocalReadableInset
 import com.yid.app.ui.component.Avatar
 import com.yid.app.ui.component.GlassTarget
+import com.yid.app.ui.component.LocalLeftHanded
+import com.yid.app.ui.component.OneHandedMode
 import com.yid.app.ui.component.VerificationCheck
 import com.yid.app.ui.component.rememberMediaPolicy
 import com.yid.app.ui.glass.LocalGlass
@@ -167,9 +169,16 @@ internal fun ProfileHeader(
                     Avatar(url = avatar, name = name ?: handle, size = AvatarSize)
                 }
                 // The buttons row: justify_end, px_lg 16, pt_md 12 below the banner.
+                // Left-handed, the row starts beside the avatar, which stays where it is (ui/component/OneHanded.kt).
+                val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+                val besideAvatar = AvatarLeft + readable + AvatarSize + AvatarRing * 2 + 8.dp
                 Row(
-                    Modifier.align(Alignment.TopEnd)
-                        .padding(top = ProfileBannerHeight + 8.dp, end = 16.dp + readable),
+                    Modifier.align(if (oneHandedMode == OneHandedMode.START) Alignment.TopStart else Alignment.TopEnd)
+                        .padding(
+                            top = ProfileBannerHeight + 8.dp,
+                            start = if (oneHandedMode == OneHandedMode.START) besideAvatar else 0.dp,
+                            end = 16.dp + readable
+                        ),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     // As https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#SensitiveCommunity

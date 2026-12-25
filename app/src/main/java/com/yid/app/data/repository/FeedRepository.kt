@@ -4,6 +4,7 @@ import com.yid.app.core.common.Outcome
 import com.yid.app.core.media.OfflineMedia
 import com.yid.app.core.model.Conversation
 import com.yid.app.core.model.Feed
+import com.yid.app.core.model.ReplySort
 import com.yid.app.data.bsky.BskyApi
 import com.yid.app.data.marks.PostMarks
 import com.yid.app.data.read.ReadMarks
@@ -92,11 +93,16 @@ class FeedRepository(
      * [Conversation.signedInOnly]): no post, reply or address of its media reaches the screen. In a conversation shown,
      * every post labelled so is left out, the posts around it stay.
      */
-    suspend fun loadConversation(atUri: String): Outcome<Conversation> {
-        val outcome = api.thread(atUri)
+    suspend fun loadConversation(atUri: String, sort: ReplySort? = null): Outcome<Conversation> {
+        val outcome = api.thread(atUri, sort)
         if (outcome !is Outcome.Success) return outcome
         val conversation = outcome.value
         val main = conversation.main
+        // The answer holds no post at all: only its address names the copies to forget.
+        if (main == null && conversation.signedInOnly) {
+            forgetLeftOut(setOf(atUri), null)
+            return outcome
+        }
         if (main != null && main.neverShown) {
             forgetLeftOut(setOf(main.id), null)
             return Outcome.Success(

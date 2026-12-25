@@ -15,7 +15,11 @@ data class FollowedAccount(
      * [com.yid.app.data.accounts.AccountStore].
      */
     val folder: String = MAIN,
-    val addedAtMillis: Long = 0L
+    val addedAtMillis: Long = 0L,
+    /** Its reposts stay off Home, its folder and the notifications. Its own page keeps them. */
+    val hideReposts: Boolean = false,
+    /** The same for its quotes. */
+    val hideQuotes: Boolean = false
 ) {
     companion object {
         /** Where an account goes when it has been put nowhere. Cannot be renamed or deleted. */

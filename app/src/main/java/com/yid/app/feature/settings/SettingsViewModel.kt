@@ -187,6 +187,9 @@ class SettingsViewModel(
 
     fun setSquareAvatars(enabled: Boolean) = store.update { it.copy(squareAvatars = enabled) }
 
+    // https://github.com/213YaZ786/Dialer/blob/main/app/src/main/java/com/yaz/dialer/feature/settings/SettingsViewModel.kt#setLeftHanded
+    fun setLeftHanded(enabled: Boolean) = store.update { it.copy(leftHanded = enabled) }
+
     fun setMediaOnWifiOnly(enabled: Boolean) = store.update { it.copy(mediaOnWifiOnly = enabled) }
 
     fun setAutoplayVideos(enabled: Boolean) = store.update { it.copy(autoplayVideos = enabled) }

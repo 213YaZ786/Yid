@@ -1,6 +1,16 @@
 package com.yid.app.feature.accounts
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.yid.app.ui.component.GlassSearchField
+import com.yid.app.ui.component.HoldAction
+import com.yid.app.ui.component.HoldMenu
+import com.yid.app.ui.component.LocalLeftHanded
+import com.yid.app.ui.component.OneHandedMode
+import com.yid.app.ui.component.QuietButton
+import com.yid.app.ui.component.ZoneAlertDialog
 import com.yid.app.ui.component.ItemLeadingAvatarSize
 import com.yid.app.ui.component.ListCapsule
 import com.yid.app.ui.glass.LocalGlass
@@ -89,7 +99,7 @@ import org.koin.androidx.compose.koinViewModel
  * accounts you follow, searches people on Bluesky by name, and when the text
  * is a handle or a link, a card offers to open that profile or follow it.
  * Typing never follows anyone.
- * Unfollowing happens on the profile, which keeps it away from a stray tap.
+ * Unfollowing is in an account's long press menu, as on its profile, and both ask first.
  */
 @Composable
 fun AccountsScreen(
@@ -130,6 +140,25 @@ fun AccountsScreen(
 
     val people by viewModel.people.collectAsState()
     val followRefused by viewModel.followRefused.collectAsState()
+
+    // The profile's own question, named with the account: a list has several.
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/feed/FeedScreen.kt#FeedScreen
+    var confirmUnfollow by remember { mutableStateOf<AccountRow?>(null) }
+    confirmUnfollow?.let { row ->
+        ZoneAlertDialog(
+            onDismissRequest = { confirmUnfollow = null },
+            refuseObscuredTaps = true,
+            title = { Text("Unfollow ${row.name ?: "@${row.handle}"}?") },
+            confirmButton = {
+                QuietButton(onClick = {
+                    confirmUnfollow = null
+                    haptics.done()
+                    viewModel.unfollow(row.handle)
+                }) { Text("Unfollow") }
+            },
+            dismissButton = { QuietButton(onClick = { confirmUnfollow = null }) { Text("Cancel") } }
+        )
+    }
 
     // Coming back from a profile may have brought new posts or an avatar.
     LaunchedEffect(Unit) { viewModel.refresh() }
@@ -211,8 +240,6 @@ fun AccountsScreen(
     // rebuilt here)
     // not ported: AccountKind, QueryKind, classify, explain, notice (LinkedIn's address kinds and the line under the field;
     // Bluesky has handles and the search of people, kept below)
-    // not ported: confirmUnfollow and AccountCard's HoldMenu with Unfollow (the held card is another point; the unfollow
-    // stays on the profile)
     // not ported: animateItem on the rows, the notice and the candidate (point 18, not now)
     // not ported: paste (LinkedOut's reads LinkedIn addresses; this file's own paste() above reads Bluesky links and stays)
     // not ported: open (LinkedOut's takes a kind too; Bluesky has one kind of account)
@@ -348,24 +375,28 @@ fun AccountsScreen(
                 // Nothing to see, but TalkBack still finds the screen's name (the old banner row's Box): 1 dp here, 7 dp of
                 // padding below, so the field stays 8 dp down.
                 Box(Modifier.size(1.dp).semantics { heading(); contentDescription = "Accounts" })
+                val sign: @Composable () -> Unit = { Icon(YidIcons.Search, contentDescription = null) }
+                val buttons: @Composable () -> Unit = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(YidIcons.Close, contentDescription = "Clear")
+                            }
+                        }
+                        IconButton(onClick = { paste() }) {
+                            Icon(YidIcons.Paste, contentDescription = "Paste a link or a handle")
+                        }
+                    }
+                }
+                // Left-handed, the field's buttons are laid first, as the capsule's are (ui/component/OneHanded.kt).
+                val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
                 GlassSearchField(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = "Search people or paste a link",
                     onCard = false,
-                    leadingIcon = { Icon(YidIcons.Search, contentDescription = null) },
-                    trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (query.isNotEmpty()) {
-                                IconButton(onClick = { query = "" }) {
-                                    Icon(YidIcons.Close, contentDescription = "Clear")
-                                }
-                            }
-                            IconButton(onClick = { paste() }) {
-                                Icon(YidIcons.Paste, contentDescription = "Paste a link or a handle")
-                            }
-                        }
-                    },
+                    leadingIcon = if (oneHandedMode == OneHandedMode.START) buttons else sign,
+                    trailingIcon = if (oneHandedMode == OneHandedMode.START) sign else buttons,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = searchActions,
                     modifier = Modifier.fillMaxWidth().padding(top = 7.dp)
@@ -405,7 +436,10 @@ fun AccountsScreen(
                     onClick = { open(row.handle) },
                     // Only once the reader has made a folder. With Main alone
                     // the chip would name the one place everything is.
-                    onFile = if (folders.size > 1) ({ filing = row }) else null
+                    onFile = if (folders.size > 1) ({ filing = row }) else null,
+                    onUnfollow = { confirmUnfollow = row },
+                    onHideReposts = { viewModel.setHideReposts(row.handle, !row.hideReposts) },
+                    onHideQuotes = { viewModel.setHideQuotes(row.handle, !row.hideQuotes) }
                 )
             }
 
@@ -462,54 +496,96 @@ fun AccountsScreen(
     }
 }
 
-// The three rows of Accounts on the kit's ListCapsule, Dialer's Recents card.
-// https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/feature/recents/RecentsScreen.kt#CallLine
-// not ported: callBack, CallButton (platform: Dialer's calling classes are in no other app)
+/**
+ * One followed account on the kit's ListCapsule, Dialer's Recents card. A tap opens the account, a long press the suite's
+ * HoldMenu (Open, File, what it hides, Unfollow), the capsule drawn twice (in the list and lifted) and the menu opened as
+ * the post card does, no swipe because the tabs swipe sideways.
+ * https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/feature/accounts/AccountsScreen.kt#AccountCard
+ * Yiḍ keeps its folder's chip where LinkedOut has the unread count, and its menu gains the two choices of point 64.
+ */
 @Composable
-internal fun AccountCard(row: AccountRow, onClick: () -> Unit, onFile: (() -> Unit)?) {
-    ListCapsule(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        face = { Avatar(url = row.avatarUrl, name = row.name ?: row.handle, size = ItemLeadingAvatarSize) },
-        end = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    // Labelled by Bluesky, or asking for signed-in readers: none of its posts is shown, the row says why.
-                    when {
-                        row.sensitive -> "Marked sensitive"
-                        row.signedInOnly -> "Asks readers to sign in"
-                        else -> row.lastPostMillis?.let(::relativeTime) ?: "Not read yet"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                // The folder is a control, not a label: tapping the card opens
-                // the account, tapping this files it.
-                if (onFile != null) {
-                    AssistChip(
-                        onClick = onFile,
-                        label = { Text(row.folder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingIcon = { Icon(YidIcons.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        modifier = Modifier.widthIn(max = 140.dp)
+internal fun AccountCard(
+    row: AccountRow,
+    onClick: () -> Unit,
+    onFile: (() -> Unit)?,
+    onUnfollow: () -> Unit,
+    onHideReposts: () -> Unit,
+    onHideQuotes: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = rememberHaptics()
+    var menuOpen by remember { mutableStateOf(false) }
+    // The zone's place in its window, which HoldMenu lifts the copy from.
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    // The lifted copy takes no tap: its clicks are null.
+    val zone: @Composable (Modifier, (() -> Unit)?, (() -> Unit)?) -> Unit = { outer, onTap, onLongClick ->
+        ListCapsule(
+            onClick = onTap,
+            onLongClick = onLongClick,
+            modifier = outer.fillMaxWidth(),
+            face = { Avatar(url = row.avatarUrl, name = row.name ?: row.handle, size = ItemLeadingAvatarSize) },
+            end = {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        // Labelled by Bluesky, or asking for signed-in readers: none of its posts is shown, the row says why.
+                        when {
+                            row.sensitive -> "Marked sensitive"
+                            row.signedInOnly -> "Asks readers to sign in"
+                            else -> row.lastPostMillis?.let(::relativeTime) ?: "Not read yet"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    // The folder is a control, not a label: tapping the card opens
+                    // the account, tapping this files it.
+                    if (onFile != null) {
+                        AssistChip(
+                            onClick = { if (onTap != null) onFile() },
+                            label = { Text(row.folder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(YidIcons.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.widthIn(max = 140.dp)
+                        )
+                    }
                 }
             }
-        }
-    ) {
-        Text(
-            row.name ?: "@${row.handle}",
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (row.name != null) {
+        ) {
             Text(
-                "@${row.handle}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                row.name ?: "@${row.handle}",
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (row.name != null) {
+                Text(
+                    "@${row.handle}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+    Box(modifier) {
+        zone(
+            Modifier
+                .onGloballyPositioned { bounds = it.boundsInWindow() }
+                .graphicsLayer { alpha = if (menuOpen) 0f else 1f },
+            onClick,
+            { haptics.firm(); menuOpen = true }
+        )
+        if (menuOpen) {
+            HoldMenu(
+                bounds = bounds,
+                actions = listOfNotNull(
+                    HoldAction(YidIcons.Person, "Open", run = onClick),
+                    onFile?.let { HoldAction(YidIcons.Folder, "File", run = it) },
+                    HoldAction(YidIcons.Repost, if (row.hideReposts) "Show reposts" else "Hide reposts", run = onHideReposts),
+                    HoldAction(YidIcons.Quote, if (row.hideQuotes) "Show quotes" else "Hide quotes", run = onHideQuotes),
+                    HoldAction(YidIcons.Delete, "Unfollow", danger = true, run = onUnfollow)
+                ),
+                onDismiss = { menuOpen = false }
+            ) { zone(Modifier, null, null) }
         }
     }
 }

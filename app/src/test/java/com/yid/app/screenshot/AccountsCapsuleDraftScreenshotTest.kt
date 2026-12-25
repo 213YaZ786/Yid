@@ -73,7 +73,12 @@ class AccountsCapsuleDraftScreenshotTest : ScreenshotBase() {
             Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = PageGutter + LocalReadableInset.current),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            rows.forEach { (row, filed) -> AccountCard(row, onClick = {}, onFile = if (filed) ({}) else null) }
+            rows.forEach { (row, filed) ->
+                AccountCard(
+                    row, onClick = {}, onFile = if (filed) ({}) else null,
+                    onUnfollow = {}, onHideReposts = {}, onHideQuotes = {}
+                )
+            }
             CandidateCard("lighthouse.bsky.social", onOpen = {}, onFollow = {})
             Text(
                 "People on Bluesky",

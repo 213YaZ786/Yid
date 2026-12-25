@@ -158,6 +158,12 @@ private fun appearanceTiles(
         id = "square", name = "Square avatars", title = "Square avatars", icon = YidIcons.Person,
         summary = "Rounded squares instead of circles",
         checked = settings.squareAvatars, onChange = viewModel::setSquareAvatars
+    ),
+    // https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/feature/settings/SettingsScreen.kt#SettingsScreen
+    SettingsSwitchTile(
+        id = "lefthanded", name = "Left-handed", title = "Left-handed", icon = SettingsIcons.SwipeLeft,
+        summary = "",
+        checked = settings.leftHanded, onChange = viewModel::setLeftHanded
     )
 )
 

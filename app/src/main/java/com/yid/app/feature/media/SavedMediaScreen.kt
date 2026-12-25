@@ -39,6 +39,10 @@ import com.yid.app.ui.component.BoldButton
 import com.yid.app.ui.component.BoldIconButton
 import com.yid.app.ui.component.FloatingFrame
 import com.yid.app.ui.component.FloatingTop
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import com.yid.app.ui.component.LocalLeftHanded
+import com.yid.app.ui.component.OneHandedMode
 import com.yid.app.ui.component.QuietButton
 import com.yid.app.ui.component.navigationBarBottom
 import com.yid.app.ui.component.EmptyZone
@@ -191,6 +195,13 @@ private fun AccountHeader(header: SavedHeader, onDelete: () -> Unit, modifier: M
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        // Left-handed, the button is laid first, the name after it (ui/component/OneHanded.kt).
+        val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+        val delete: @Composable () -> Unit = { BoldButton(onClick = onDelete) { Text("Delete copies") } }
+        if (oneHandedMode == OneHandedMode.START) {
+            delete()
+            Spacer(Modifier.width(GAP))
+        }
         Column(Modifier.weight(1f)) {
             Text("@${header.handle}", style = MaterialTheme.typography.titleSmall)
             Text(
@@ -199,7 +210,7 @@ private fun AccountHeader(header: SavedHeader, onDelete: () -> Unit, modifier: M
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        BoldButton(onClick = onDelete) { Text("Delete copies") }
+        if (oneHandedMode == OneHandedMode.END) delete()
     }
 }
 
@@ -213,14 +224,20 @@ private fun PostBar(bar: SavedPostBar, onOpen: () -> Unit, onDelete: () -> Unit,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        // Left-handed, the bin is laid first (ui/component/OneHanded.kt).
+        val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+        val delete: @Composable () -> Unit = {
+            BoldIconButton(onClick = onDelete) {
+                Icon(YidIcons.Delete, contentDescription = "Delete this post's media")
+            }
+        }
+        if (oneHandedMode == OneHandedMode.START) delete()
         QuietButton(onClick = onOpen) {
             Text(
                 pluralStringResource(R.plurals.files, bar.files, bar.files) + ", " +Formatter.formatShortFileSize(context, bar.bytes)
             )
         }
-        BoldIconButton(onClick = onDelete) {
-            Icon(YidIcons.Delete, contentDescription = "Delete this post's media")
-        }
+        if (oneHandedMode == OneHandedMode.END) delete()
     }
 }
 

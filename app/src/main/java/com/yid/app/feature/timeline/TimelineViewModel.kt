@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yid.app.core.common.AppError
 import com.yid.app.core.media.AutoMediaDownloader
+import com.yid.app.core.model.FollowedAccount
 import com.yid.app.core.model.Post
 import com.yid.app.data.accounts.AccountStore
 import com.yid.app.data.cache.FeedCache
@@ -75,12 +76,12 @@ class TimelineViewModel(
     private var folder: String? = settings.current.homeFolder
 
     /**
-     * Where each followed handle is filed, as the state reflects it. Moving
-     * an account between folders leaves [known] unchanged, so without this a
-     * folder being read would not notice an account arriving in it. Touched
-     * only under [work].
+     * Where each followed handle is filed and what it hides, as the state
+     * reflects it. Moving an account between folders, or hiding its reposts,
+     * leaves [known] unchanged, so without this the stream shown would not
+     * notice. Touched only under [work].
      */
-    private var filed: Map<String, String> = emptyMap()
+    private var filed: Map<String, FollowedAccount> = emptyMap()
 
     /**
      * True once a pass over every followed account, whatever its folder, has
@@ -297,8 +298,9 @@ class TimelineViewModel(
         // happens with Home on screen. It always sees every account: it keeps
         // a watermark on the newest post it handled, and given one folder
         // only, it would move that mark past posts of other folders it never
-        // saw, which would then never be saved.
-        autoDownloader.consider(if (everything || asked == null) network.posts else repository.cached(null).posts)
+        // saw, which would then never be saved. What an account hides is given too, for the same reason.
+        val hiding = accounts.accounts.value.any { it.hideReposts || it.hideQuotes }
+        autoDownloader.consider(if (!hiding && (everything || asked == null)) network.posts else repository.stored())
     }
 
     /** Creates the folder if it is new and returns the name to show, see AccountStore.createFolder. */
@@ -307,8 +309,9 @@ class TimelineViewModel(
     private fun followedKeys(): Set<String> =
         accounts.accounts.value.map { it.handle.lowercase() }.toSet()
 
-    private fun filedIn(): Map<String, String> =
-        accounts.accounts.value.associate { it.handle.lowercase() to it.folder }
+    private fun filedIn(): Map<String, FollowedAccount> =
+        // Without the name, which a refresh learns: only the folder and what is hidden repaint Home.
+        accounts.accounts.value.associate { it.handle.lowercase() to it.copy(displayName = null) }
 
     /** The errors of the accounts in [folder], all of them for null. */
     private fun errorsIn(errors: Map<String, AppError>, folder: String?): Map<String, AppError> {
@@ -348,7 +351,7 @@ class TimelineViewModel(
             try {
                 val before = current.posts.size
                 val merged = repository.loadMore(folder)
-                val failed = merged.errors.isNotEmpty() || merged.posts.size <= before
+                val failed = merged.errors.isNotEmpty() || (merged.posts.size <= before && merged.added <= 0)
                 if (failed) pagingFailedAtMillis = System.currentTimeMillis()
                 _state.value = _state.value.copy(
                     posts = merged.posts,

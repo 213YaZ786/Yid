@@ -50,7 +50,13 @@ import com.yid.app.core.model.Post
 import com.yid.app.data.settings.SettingsStore
 import com.yid.app.feature.media.MediaViewer
 import com.yid.app.navigation.LocalReadableInset
+import com.yid.app.data.mute.MutedWord
+import com.yid.app.data.mute.MutedWordStore
+import com.yid.app.ui.component.LocalLeftHanded
+import com.yid.app.ui.component.MutedPost
+import com.yid.app.ui.component.OneHandedMode
 import com.yid.app.ui.component.PostCard
+import com.yid.app.ui.component.mutedWordsBeside
 import com.yid.app.ui.component.PageGutter
 import androidx.compose.ui.res.pluralStringResource
 import com.yid.app.R
@@ -81,6 +87,7 @@ fun SearchScreen(
     val recentSearchQueries by viewModel.recentSearchQueries.collectAsState()
     // A read post's text dimmed among the results as in the feeds (point 52).
     val readIds by koinInject<ReadMarks>().read.collectAsState()
+    val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
     SearchContent(
         state = state,
         typed = typed,
@@ -93,7 +100,8 @@ fun SearchScreen(
         onSearchTriggered = viewModel::onSearchTriggered,
         onRemoveItemClick = viewModel::onRemoveItemClick,
         onClearRecentSearches = viewModel::clearRecentSearches,
-        readIds = readIds
+        readIds = readIds,
+        mutedWords = mutedWords
     )
 }
 
@@ -116,8 +124,11 @@ internal fun SearchContent(
     onSearchTriggered: (String) -> Unit = {},
     onRemoveItemClick: (String) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
-    readIds: Set<String> = emptySet()
+    readIds: Set<String> = emptySet(),
+    mutedWords: List<MutedWord> = emptyList()
 ) {
+    val folding = remember(typed, mutedWords) { mutedWordsBeside(typed, mutedWords) }
+    var revealed by remember { mutableStateOf(setOf<String>()) }
     val uriHandler = LocalUriHandler.current
     val focus = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
@@ -154,6 +165,23 @@ internal fun SearchContent(
         )
     } else "Search saved posts"
 
+    // Left-handed, Clear is laid first, the sign after the text (ui/component/OneHanded.kt).
+    val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+    val sign: @Composable () -> Unit = { Icon(YidIcons.Search, contentDescription = null) }
+    val clear: @Composable () -> Unit = {
+        if (typed.isNotEmpty()) {
+            // A tap target of 48 dp in the field's glass, without a Material icon button.
+            Icon(
+                YidIcons.Close,
+                contentDescription = "Clear",
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) { onQueryChange("") }
+                    .padding(12.dp)
+            )
+        }
+    }
+
     FloatingFrame(
         bottom = navigationBarBottom(),
         scroll = listState,
@@ -165,20 +193,8 @@ internal fun SearchContent(
                 onValueChange = onQueryChange,
                 placeholder = placeholder,
                 onCard = false,
-                leadingIcon = { Icon(YidIcons.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (typed.isNotEmpty()) {
-                        // A tap target of 48 dp in the field's glass, without a Material icon button.
-                        Icon(
-                            YidIcons.Close,
-                            contentDescription = "Clear",
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button) { onQueryChange("") }
-                                .padding(12.dp)
-                        )
-                    }
-                },
+                leadingIcon = if (oneHandedMode == OneHandedMode.START && typed.isNotEmpty()) clear else sign,
+                trailingIcon = if (oneHandedMode == OneHandedMode.START && typed.isNotEmpty()) sign else clear,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 // A search is remembered when it is submitted, as NiA's onSearchTriggered on the keyboard's action.
                 keyboardActions = KeyboardActions(onSearch = {
@@ -235,21 +251,25 @@ internal fun SearchContent(
             }
 
             items(state.results, key = { it.id }) { post ->
-                PostCard(
-                    post = post,
-                    read = post.id in readIds,
-                    onClick = {
-                        focus.clearFocus()
-                        onOpenPost(post)
-                    },
-                    onOpenProfile = onOpenFeed,
-                    onOpenLink = { uriHandler.openUri(it) },
-                    onDownload = { onDownload(it, post) },
-                    showStats = showCounts,
-                    onOpenMedia = { index -> viewing = post to index },
-                    marks = typed,
-                    modifier = Modifier.animateItem()
-                )
+                val row = Modifier.animateItem()
+                // Folded on a muted word as in the feeds, a word being searched for itself aside (requests.md point 63).
+                MutedPost(post, folding, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
+                    PostCard(
+                        post = post,
+                        read = post.id in readIds,
+                        onClick = {
+                            focus.clearFocus()
+                            onOpenPost(post)
+                        },
+                        onOpenProfile = onOpenFeed,
+                        onOpenLink = { uriHandler.openUri(it) },
+                        onDownload = { onDownload(it, post) },
+                        showStats = showCounts,
+                        onOpenMedia = { index -> viewing = post to index },
+                        marks = typed,
+                        modifier = row
+                    )
+                }
             }
         }
     }
@@ -313,6 +333,14 @@ private fun SearchHistoryItem(q: String, onPress: () -> Unit, onRemove: () -> Un
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // Left-handed, the remove action is laid first (ui/component/OneHanded.kt).
+        val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+        val remove: @Composable () -> Unit = {
+            BoldIconButton(onClick = onRemove) {
+                Icon(YidIcons.Close, contentDescription = "Remove $q")
+            }
+        }
+        if (oneHandedMode == OneHandedMode.START) remove()
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -324,8 +352,6 @@ private fun SearchHistoryItem(q: String, onPress: () -> Unit, onRemove: () -> Un
         ) {
             Text(q, style = MaterialTheme.typography.bodyLarge)
         }
-        BoldIconButton(onClick = onRemove) {
-            Icon(YidIcons.Close, contentDescription = "Remove $q")
-        }
+        if (oneHandedMode == OneHandedMode.END) remove()
     }
 }

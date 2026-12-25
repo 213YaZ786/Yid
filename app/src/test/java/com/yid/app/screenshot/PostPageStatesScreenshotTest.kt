@@ -2,13 +2,21 @@ package com.yid.app.screenshot
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yid.app.core.common.AppError
 import com.yid.app.core.model.Conversation
 import com.yid.app.core.model.Post
 import com.yid.app.core.model.PostStats
+import com.yid.app.core.model.ReplySort
+import com.yid.app.data.mute.MutedWordStore
 import com.yid.app.di.appModule
 import com.yid.app.feature.post.PostPage
+import com.yid.app.feature.post.RepliesUiState
+import org.koin.core.context.GlobalContext
 import com.yid.app.feature.post.ThreadState
 import org.junit.After
 import org.junit.Before
@@ -24,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
  * The post page of point 49 as the app draws it (PostPage, the real frame and conversation of PostDetailScreen) in each
  * of its states with fixed data: a short post with no reply, a thread (what it answers, the author's own thread, a chain
  * of replies with an Arabic and a very long name), the replies loading, failed and gone. No bar, no arrow, the post on
- * the page, the counts and the three round actions on one row, "N replies" once.
+ * the page, the counts and the three round actions on one row, "Replies" with their order once.
  * Drawn as Frontr's PostPageScreenshotTest draws its PostPage with fixed data
  * https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#PostPageScreenshotTest
  * A state whose loading mark runs is drawn with the test clock held (mainClock.autoAdvance off), as the compose testing
@@ -77,11 +85,12 @@ class PostPageStatesScreenshotTest : ScreenshotBase() {
     private val ben = post("ben", "ben.example.org", "Ben Marsh", "Any mud on the upper part?", 1)
 
     private fun ready(ancestors: List<Post> = emptyList(), continuation: List<Post> = emptyList(), replies: List<List<Post>> = emptyList()) =
-        ThreadState.Ready(Conversation(ancestors, main, continuation, replies, "public.api.bsky.app"))
+        ThreadState.Ready(Conversation(ancestors, main, continuation, replies, "public.api.bsky.app", sort = ReplySort.TOP))
 
     @Composable
-    private fun Page(thread: ThreadState, shown: Post = main) {
+    private fun Page(thread: ThreadState, shown: Post = main, replies: RepliesUiState = RepliesUiState()) {
         PostPage(
+            replies = replies,
             listState = rememberLazyListState(),
             post = shown,
             thread = thread,
@@ -170,6 +179,60 @@ class PostPageStatesScreenshotTest : ScreenshotBase() {
         val gone = ThreadState.Failed(AppError.PostUnavailable("public.api.bsky.app", "This post is gone or hidden from logged out readers"))
         capture("post_page_gone") { Page(gone) }
         captureEdge("post_page_gone") { Page(gone) }
+    }
+
+    // Point 62, the replies' order drawn as this class's other states: its menu open (a window of its own, so the screen is
+    // captured), another order being read, then refused, and an answer that says replies are missing from it.
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/test/java/com/yid/app/screenshot/PostPageStatesScreenshotTest.kt#PostPageStatesScreenshotTest
+    private val fewReplies = ready(replies = listOf(listOf(ben), listOf(longName)))
+
+    @Test
+    fun repliesMenu() = capture("post_replies_menu", interact = {
+        compose.onNodeWithText("Most liked").performClick()
+        compose.waitForIdle()
+    }, window = true, phoneOnly = true) { Page(fewReplies) }
+
+    @Test
+    fun repliesLoading() = held {
+        capture("post_replies_loading", phoneOnly = true) { Page(fewReplies, replies = RepliesUiState(ReplySort.NEWEST, loading = true)) }
+    }
+
+    @Test
+    fun repliesFailed() = capture("post_replies_failed", phoneOnly = true, interact = {
+        compose.onNodeWithText("Try again").assertExists()
+    }) {
+        Page(fewReplies, replies = RepliesUiState(ReplySort.OLDEST, error = AppError.Offline))
+    }
+
+    // The way to Bluesky shows when the answer says replies are missing, and not otherwise. The older call has no order.
+    @Test
+    fun repliesLeftOut() {
+        val bluesky = "See all replies on Bluesky"
+        val conversation = fewReplies.conversation
+        capture("post_replies_more", phoneOnly = true, interact = {
+            compose.onNodeWithText(bluesky).assertExists()
+            compose.onAllNodesWithText("Most liked").assertCountEquals(0)
+        }) { Page(ThreadState.Ready(conversation.copy(moreReplies = true, sort = null))) }
+        capture("post_replies_all", phoneOnly = true, interact = {
+            compose.onAllNodesWithText(bluesky).assertCountEquals(0)
+            compose.onNodeWithText("Most liked").assertExists()
+        }) { Page(fewReplies) }
+    }
+
+    // Point 63: a muted reply folds with Show, the post opened never does although it holds the word.
+    @Test
+    fun replyFolded() {
+        val mutedWords = GlobalContext.get().get<MutedWordStore>()
+        mutedWords.addMutedWord("mud")
+        mutedWords.addMutedWord("storm")
+        capture("post_reply_folded", phoneOnly = true, interact = {
+            compose.onAllNodesWithText("Muted word: mud").assertCountEquals(1)
+            compose.onAllNodesWithText("Muted word: storm").assertCountEquals(0)
+        }) { Page(fewReplies) }
+        compose.onNodeWithText("Show").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Muted word: mud").assertCountEquals(0)
+        compose.onNodeWithText("Any mud on the upper part?").assertExists()
     }
 
     // Scrolled by a real swipe up (point 51, Frontr's point 78): every row shows up to the window's top, no band under

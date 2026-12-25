@@ -1,23 +1,11 @@
 package com.yid.app.feature.feed
 
 import com.yid.app.ui.component.ZoneAlertDialog
-import androidx.compose.animation.AnimatedContent
 import com.yid.app.ui.component.EmptyZone
 import com.yid.app.ui.component.ScrollUpButton
 import com.yid.app.ui.icon.YidIcons
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import com.yid.app.ui.component.QuietButton
 import androidx.compose.ui.graphics.Color
 import com.yid.app.ui.component.RejectOnFailure
@@ -25,7 +13,6 @@ import com.yid.app.ui.component.rememberHaptics
 import com.yid.app.ui.component.LoadingMark
 import com.yid.app.ui.component.PullRevealBox
 import com.yid.app.ui.component.navigationBarBottom
-import com.yid.app.ui.component.BoldButton
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.foundation.layout.PaddingValues
@@ -69,8 +56,9 @@ import com.yid.app.ui.component.rememberInlineTarget
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import com.yid.app.data.mute.MutedWordStore
-import com.yid.app.feature.timeline.matchAllMuteWords
-import com.yid.app.ui.component.FoldedPost
+import com.yid.app.ui.component.FeedFooter
+import com.yid.app.ui.component.ListFooter
+import com.yid.app.ui.component.MutedPost
 
 // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/EmptyZone.kt#EmptyZone
 // (its title, message, actionLabel and onAction, as this screen's empty states draw it), for a blur with noOverride as
@@ -91,9 +79,6 @@ internal fun SensitiveAccount(signedInOnly: Boolean, isFollowing: Boolean, onAct
         modifier = modifier
     )
 }
-
-// https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/feed/FeedScreen.kt#FeedFooter
-private enum class FeedFooter { Loading, Retry, More, End }
 
 /**
  * One account: Bluesky's compact profile header as the list's first item, then its posts.
@@ -201,10 +186,6 @@ fun FeedScreen(
         )
         return
     }
-
-    // The footer's fades read the theme's expressive effects springs (Suite U19, 2026-12-03).
-    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
-    val motionScheme = MaterialTheme.motionScheme
 
     // No bar on a profile (point 49): the header alone names it, back is the system's, refresh is the pull down. The
     // name bar that came in once the header had scrolled away goes, with its scroll behaviour and its state, as
@@ -314,72 +295,34 @@ fun FeedScreen(
                         }
 
                         items(shown, key = { it.id }) { post ->
-                            val mutedWord = remember(post, mutedWords) { matchAllMuteWords(post, mutedWords) }
-                            if (mutedWord != null && post.id !in revealed) {
-                                Box(Modifier.padding(horizontal = LocalReadableInset.current).padding(vertical = 5.dp).animateItem()) {
-                                    FoldedPost(mutedWord, onShow = { revealed = revealed + post.id })
-                                }
-                                return@items
+                            val row = Modifier.padding(horizontal = LocalReadableInset.current).animateItem()
+                            MutedPost(post, mutedWords, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
+                                PostCard(
+                                    post = post,
+                                    read = marksReady && post.id in readIds,
+                                    onClick = { onOpenPost(post) },
+                                    onOpenProfile = onOpenFeed.takeIf { !post.authorHandle.equals(handle, ignoreCase = true) },
+                                    onOpenLink = { uriHandler.openUri(it) },
+                                    onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
+                                    showStats = settings.showCounts,
+                                    onOpenMedia = { index -> viewing = Triple(post.id, post.media, index) },
+                                    modifier = row
+                                )
                             }
-                            PostCard(
-                                post = post,
-                                read = marksReady && post.id in readIds,
-                                onClick = { onOpenPost(post) },
-                                onOpenProfile = onOpenFeed.takeIf { !post.authorHandle.equals(handle, ignoreCase = true) },
-                                onOpenLink = { uriHandler.openUri(it) },
-                                onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
-                                showStats = settings.showCounts,
-                                onOpenMedia = { index -> viewing = Triple(post.id, post.media, index) },
-                                modifier = Modifier.padding(horizontal = LocalReadableInset.current).animateItem()
-                            )
                         }
 
                         item(key = "footer") {
-                            // https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/feed/FeedScreen.kt#FeedScreen
-                            // https://github.com/androidx/androidx/blob/androidx-main/compose/animation/animation/samples/src/main/java/androidx/compose/animation/samples/AnimatedContentSamples.kt#SimpleAnimatedContentSample
-                            // The footer's states (mark, button, text) fade through one another: animateContentSize is the
-                            // one animator of the height, so AnimatedContent's own size change snaps.
-                            // not ported: FeedScreen (the screen is this file's own, only the footer and the animated items are taken)
-                            // not ported: simpleAnimatedContentSample (the sample's function; its AnimatedContent is used here, inline)
-                            // not ported: foo, bar, baz (the sample's own demo functions)
-                            val footer = when {
-                                loadingMore -> FeedFooter.Loading
-                                canMore -> if (pagingFailed) FeedFooter.Retry else FeedFooter.More
-                                else -> FeedFooter.End
-                            }
-                            Box(
-                                modifier = Modifier.animateItem().fillMaxWidth().padding(horizontal = LocalReadableInset.current).animateContentSize().padding(vertical = if (footer == FeedFooter.End) 0.dp else 24.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                AnimatedContent(
-                                    targetState = footer,
-                                    transitionSpec = {
-                                        (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
-                                            .using(SizeTransform(clip = false) { _, _ -> snap() })
-                                    },
-                                    label = "feedFooter"
-                                ) { shown ->
-                                    when (shown) {
-                                        FeedFooter.Loading -> LoadingMark(size = 28.dp)
-                                        FeedFooter.Retry -> Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Text(
-                                                "Older posts did not load",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            BoldButton(onClick = { viewModel.loadMore(manual = true) }) { Text("Try again") }
-                                        }
-                                        FeedFooter.More -> BoldButton(onClick = { viewModel.loadMore(manual = true) }) {
-                                            Text("Load older posts")
-                                        }
-                                        // The end of a list says nothing (requests.md point 38).
-                                        FeedFooter.End -> Spacer(Modifier.height(0.dp))
-                                    }
-                                }
-                            }
+                            ListFooter(
+                                footer = when {
+                                    loadingMore -> FeedFooter.Loading
+                                    canMore -> if (pagingFailed) FeedFooter.Retry else FeedFooter.More
+                                    else -> FeedFooter.End
+                                },
+                                more = "Load older posts",
+                                failed = "Older posts did not load",
+                                onLoadMore = { viewModel.loadMore(manual = true) },
+                                modifier = Modifier.animateItem().padding(horizontal = LocalReadableInset.current)
+                            )
                         }
                     }
                 }

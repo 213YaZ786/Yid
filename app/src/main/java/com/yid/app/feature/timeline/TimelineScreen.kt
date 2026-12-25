@@ -100,46 +100,8 @@ import com.yid.app.ui.icon.YidIcons
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
-import com.yid.app.data.mute.MutedWord
 import com.yid.app.data.mute.MutedWordStore
-import com.yid.app.data.mute.mutedWordIn
-import com.yid.app.ui.component.FoldedPost
-
-/**
- * The muted word a post holds, or null: its text and facets' tags ("#tag", so mutedWordIn's tag rule finds them), its
- * images' alt, its quote's text, then its quote's author, its link card, its links and its author, the first matches
- * winning (the idea of PostHider, which folds on this match).
- * https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/src/moderation/subjects/post.ts#matchAllMuteWords
- * not ported: matchAllMuteWords' languages and actor (mutedWordIn takes neither), gallery items (Yiḍ has none),
- * the quoted post's own embeds (QuotedPost keeps none), isRecord and isMain checks (the model is typed)
- */
-internal fun matchAllMuteWords(subject: Post, mutedWords: List<MutedWord>): String? {
-    if (mutedWords.isEmpty()) return null
-
-    fun matches(text: String?): String? = text?.let { mutedWordIn(mutedWords, listOf(it)) }
-
-    val postAuthor = subject.authorHandle
-    val facets = subject.facets.flatMap { facet -> facet.features.mapNotNull { feature -> feature.tag?.let { "#$it" } } }
-    // post text, with its tags as the text of one more field
-    mutedWordIn(mutedWords, listOf(subject.text) + facets)?.let { return it }
-
-    // post images
-    for (image in subject.media) matches(image.altText)?.let { return it }
-
-    // quote post
-    val embed = subject.quoted
-    if (embed != null) {
-        matches(embed.text)?.let { return it }
-        matches(embed.handle + " " + embed.name)?.let { return it }
-    }
-
-    // link card
-    val external = subject.card
-    if (external != null) matches(external.title + " " + external.description.orEmpty())?.let { return it }
-
-    for (link in subject.links) matches(link)?.let { return it }
-    return matches(postAuthor + " " + subject.authorName)
-}
+import com.yid.app.ui.component.MutedPost
 
 /**
  * Home: everything you follow in one stream, newest first.
@@ -548,32 +510,28 @@ fun TimelineScreen(
                     }
 
                     items(state.posts, key = { feedItemKey(state.folder.orEmpty(), it.id) }) { post ->
-                        val mutedWord = remember(post, mutedWords) { matchAllMuteWords(post, mutedWords) }
-                        if (mutedWord != null && post.id !in revealed) {
-                            Box(Modifier.padding(vertical = 5.dp).animateItem()) {
-                                FoldedPost(mutedWord, onShow = { revealed = revealed + post.id })
-                            }
-                            return@items
+                        // Posts arrive and merge while the list is on
+                        // screen. Animating placement means a card slides
+                        // into its row instead of teleporting.
+                        val row = Modifier.animateItem()
+                        MutedPost(post, mutedWords, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
+                            PostCard(
+                                post = post,
+                                // Unknown until the file is read, and unknown
+                                // means read: a border flashed on every card for
+                                // one frame at launch would be worse than none.
+                                unread = marksReady && post.id !in readIds,
+                                // A read post's text dimmed (point 52), in Home, the folders, Liked and Archived.
+                                read = marksReady && post.id in readIds,
+                                onClick = { onOpenPost(post) },
+                                onOpenProfile = onOpenFeed,
+                                onOpenLink = { uriHandler.openUri(it) },
+                                onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
+                                showStats = settings.showCounts,
+                                onOpenMedia = { index -> viewing = post to index },
+                                modifier = row
+                            )
                         }
-                        PostCard(
-                            post = post,
-                            // Unknown until the file is read, and unknown
-                            // means read: a border flashed on every card for
-                            // one frame at launch would be worse than none.
-                            unread = marksReady && post.id !in readIds,
-                            // A read post's text dimmed (point 52), in Home, the folders, Liked and Archived.
-                            read = marksReady && post.id in readIds,
-                            onClick = { onOpenPost(post) },
-                            onOpenProfile = onOpenFeed,
-                            onOpenLink = { uriHandler.openUri(it) },
-                            onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
-                            showStats = settings.showCounts,
-                            onOpenMedia = { index -> viewing = post to index },
-                            // Posts arrive and merge while the list is on
-                            // screen. Animating placement means a card slides
-                            // into its row instead of teleporting.
-                            modifier = Modifier.animateItem()
-                        )
                     }
 
                     item(key = "footer") {

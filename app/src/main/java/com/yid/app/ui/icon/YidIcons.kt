@@ -325,6 +325,19 @@ object YidIcons {
         )
     }
 
+    // Hide quotes, in an account's long press menu.
+    // https://raw.githubusercontent.com/google/material-design-icons/master/symbols/android/format_quote/materialsymbolsrounded/format_quote_fill1_24px.xml#format_quote
+    val Quote: ImageVector by lazy {
+        buildSymbol(
+            "Quote",
+            "M262,660L320,560Q320,560 320,560Q320,560 320,560Q254,560 207,513Q160,466 160,400Q160,334 207,287Q254,240 320,240" +
+                "Q386,240 433,287Q480,334 480,400Q480,423 474.5,442.5Q469,462 458,480L331,700Q326,709 317,714.5Q308,720 297,720" +
+                "Q274,720 262.5,700Q251,680 262,660ZM622,660L680,560Q680,560 680,560Q680,560 680,560Q614,560 567,513Q520,466 520,400" +
+                "Q520,334 567,287Q614,240 680,240Q746,240 793,287Q840,334 840,400Q840,423 834.5,442.5Q829,462 818,480L691,700" +
+                "Q686,709 677,714.5Q668,720 657,720Q634,720 622.5,700Q611,680 622,660Z"
+        )
+    }
+
     // https://github.com/google/material-design-icons/blob/master/symbols/android/edit/materialsymbolsrounded/edit_24px.xml
     // (Rename in the folder's long press menu, as https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/icon/FrontrIcons.kt#Edit)
     val Edit: ImageVector by lazy {

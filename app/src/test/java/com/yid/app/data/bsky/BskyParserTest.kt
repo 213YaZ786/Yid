@@ -245,14 +245,37 @@ class BskyParserTest {
     @Test
     fun `a reply to a labelled post stays, its parent is not named`() {
         val reply = mock.postView(record = mock.post(text = "Hello", reply = true), author = author)
-        val other = mock.profileViewBasic(handle = "other.example.com")
-        val parent = mock.postView(record = mock.post(text = "Hello"), author = other, labels = listOf(mock.label(`val` = "sexual", uri = "at://did:web:other.example.com/app.bsky.feed.post/fake")))
+        val parent = mock.postView(record = mock.post(text = "Hello"), author = author, labels = listOf(mock.label(`val` = "sexual", uri = postUri)))
         val post = one(reply, item = ""","reply":{"parent":$parent,"root":$parent}""")
         assertEquals(PostKind.REPLY, post.kind)
         assertFalse(post.neverShown)
         assertNull(post.relatedHandle)
-        val plainParent = mock.postView(record = mock.post(text = "Hello"), author = other)
-        assertEquals("other.example.com", one(reply, item = ""","reply":{"parent":$plainParent,"root":$plainParent}""").relatedHandle)
+        val plainParent = mock.postView(record = mock.post(text = "Hello"), author = author)
+        assertEquals("example.com", one(reply, item = ""","reply":{"parent":$plainParent,"root":$plainParent}""").relatedHandle)
+    }
+
+    // Requests.md point 61: the author's own thread enters, whatever the server sent beside it does not. Written over the
+    // same mock answers as this file's other tests:
+    // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/test/java/com/yid/app/data/bsky/BskyParserTest.kt#BskyParserTest
+    @Test
+    fun `an author's own thread is kept, a reply to someone else never enters`() {
+        val other = mock.profileViewBasic(handle = "other.example.com")
+        val own = mock.postView(record = mock.post(text = "Hello"), author = author)
+        val theirs = mock.postView(record = mock.post(text = "Hello"), author = other)
+        val reply = mock.postView(record = mock.post(text = "Hello", reply = true), author = author)
+        fun kept(item: String, profile: String? = author) =
+            BskyParser.feed(profile, """{"feed":[{"post":$reply$item}]}""", "example.com", nowMillis = 1_000).posts.size
+        listOf(author, null).forEach { profile ->
+            assertEquals(1, kept(""","reply":{"parent":$own,"root":$own}""", profile))
+            assertEquals(0, kept(""","reply":{"parent":$theirs,"root":$theirs}""", profile))
+            // Answering itself inside somebody else's thread is still that conversation.
+            assertEquals(0, kept(""","reply":{"parent":$own,"root":$theirs}""", profile))
+            // The parent is gone: its address still names who wrote it.
+            assertEquals(0, kept(""","reply":{"parent":{"uri":"at://did:web:other.example.com/app.bsky.feed.post/x","notFound":true},"root":$own}""", profile))
+        }
+        // A repost of a reply is a repost, a pinned reply is the account's own choice.
+        assertEquals(1, kept(""","reply":{"parent":$theirs,"root":$theirs},"reason":{"$T":"app.bsky.feed.defs#reasonRepost","by":$author}"""))
+        assertEquals(1, kept(""","reply":{"parent":$theirs,"root":$theirs},"reason":{"$T":"app.bsky.feed.defs#reasonPin"}"""))
     }
 
     @Test

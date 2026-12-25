@@ -218,5 +218,16 @@ data class Conversation(
     /** The post or its author is labelled sensitive: FeedRepository empties the conversation and the page says so alone. */
     val sensitive: Boolean = false,
     /** Its author asks for signed-in readers: emptied as [sensitive] is. */
-    val signedInOnly: Boolean = false
+    val signedInOnly: Boolean = false,
+    /** Bluesky holds replies that are not in this answer: the page then leads to them. */
+    val moreReplies: Boolean = false,
+    /** The order [replies] came in. Null when the source knows none: the page then has no order to choose. */
+    val sort: ReplySort? = null
 )
+
+/** The orders getPostThreadV2 gives the replies of a post in. [query] is the value it takes in `sort`. */
+// https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/PostThread/components/HeaderDropdown.tsx#HeaderDropdown
+// not ported: HeaderDropdown (in app/src/main/java/com/yid/app/feature/post/PostDetailScreen.kt#HeaderDropdown)
+enum class ReplySort(val query: String) {
+    TOP("top"), NEWEST("newest"), OLDEST("oldest")
+}

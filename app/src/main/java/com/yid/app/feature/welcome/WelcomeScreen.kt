@@ -229,6 +229,14 @@ private fun rememberSetup(): Setup {
             summary = "Accounts older than this are read again",
             done = true, required = false,
             onClick = { dialog.value = OpenDialog.LAUNCH_REFRESH }
+        ),
+        // https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/feature/welcome/WelcomeScreen.kt#WelcomeScreen
+        SetupTile(
+            id = "leftHanded", name = "Left-handed", title = "Left-handed", icon = SettingsIcons.SwipeLeft,
+            state = if (current.leftHanded) "On" else "Off",
+            summary = "Buttons on the left",
+            done = true, required = false,
+            onClick = { store.update { it.copy(leftHanded = !it.leftHanded) } }
         )
     )
     return Setup(tiles, dialog, current, chooseMedia, sync::setSyncFrequency)

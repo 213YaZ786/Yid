@@ -40,7 +40,11 @@
         <package android:name="com.frontr.app" />
     </queries>
 
+    <!-- Safer intents (point 65): an intent sent to one of these components from outside must match one of its
+         intent-filters, or Android refuses it.
+         https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/AndroidManifest.xml#application -->
     <application
+        android:intentMatchingFlags="enforceIntentFilter"
         android:memtagMode="sync"
         android:name=".YidApplication"
         android:allowBackup="true"
