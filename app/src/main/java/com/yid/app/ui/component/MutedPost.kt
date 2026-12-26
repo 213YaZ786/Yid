@@ -12,11 +12,12 @@ import com.yid.app.data.mute.mutedWordIn
 
 /**
  * The muted word a post holds, or null: its text and facets' tags ("#tag", so mutedWordIn's tag rule finds them), its
- * images' alt, its quote's text, then its quote's author, its link card, its links and its author, the first matches
- * winning (the idea of PostHider, which folds on this match). Moved from Home so every list reads the same fields.
+ * images' alt (a gallery's too: both are the post's media), its quote's text, then its quote's author, its link card,
+ * its links and its author, the first matches winning (the idea of PostHider, which folds on this match). Moved from
+ * Home so every list reads the same fields.
  * https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/src/moderation/subjects/post.ts#matchAllMuteWords
- * Bluesky also passes the languages and the actor, which mutedWordIn does not take, and looks into gallery items and
- * the quoted post's own embeds, which a Post and a QuotedPost do not hold.
+ * Bluesky also passes the languages and the actor, which mutedWordIn does not take, and looks into the quoted post's
+ * own embeds, which a QuotedPost does not hold.
  */
 internal fun matchAllMuteWords(subject: Post, mutedWords: List<MutedWord>): String? {
     if (mutedWords.isEmpty()) return null

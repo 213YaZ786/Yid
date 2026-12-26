@@ -7,6 +7,7 @@ ground | account_media | no text, no role | the banner runs edge to edge, as Blu
 ground | account_search_action | no text, no role | the banner runs edge to edge, as Bluesky's
 contrast | account_media_edge_smallest | Photo | a cell under 96 dp is measured as an icon, and one flat colour stands for its photo
 contrast | account_media_edge_smallest | Fog in the valley | a cell under 96 dp is measured as an icon, and one flat colour stands for its photo
+contrast | post_card_gallery_5_edge_smallest | Photo | a cell under 96 dp is measured as an icon, and one flat colour stands for its photo
 cut | viewer_description_whole_edge_smallest | A white hut | the whole description scrolls inside its pane, as in Bluesky's viewer
 cut | * | @ | a post's author line stays on one line, as Bluesky's PostMeta
 cut | search_m | Dr. Alexandra Featherstonehaugh-Mountbatten | a post's author line stays on one line, as Bluesky's PostMeta
@@ -53,3 +54,5 @@ cut | empty_views_ | Search saved posts | draft, a capsule without the app's sho
 cut | hide_read_empty_draft | Search saved posts | draft, a capsule without the app's shorter hint
 cut | post_marks_draft | Search saved posts | draft, a capsule without the app's shorter hint
 cut | pull_original_draft | Search saved posts | draft, a capsule without the app's shorter hint
+out | up_button_arrow_draft | A Ada | draft, its cards moved up 96 dp by hand, no list under them scrolls
+out | up_button_new_draft | A Ada | draft, its cards moved up 96 dp by hand, no list under them scrolls

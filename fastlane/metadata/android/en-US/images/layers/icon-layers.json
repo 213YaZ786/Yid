@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "ground": {"day": "system_accent1_50", "night": "system_neutral1_800"},
+  "inset": {"left": 0.07, "top": 0.055, "right": 0.07, "bottom": 0.085},
+  "layers": [
+    {"png": "yid_shadow.png", "sha256": "bb049ef78e87bfbb8ec13d9fb66402abbfc3678192e2320c63752273e0f80f9a"},
+    {"png": "yid_crescent.png", "sha256": "98852adce19c904b0b8938f9420c91c85e7de48b4ba7fc192cc61e48dac38b42"},
+    {"png": "yid_bat.png", "sha256": "0c7ab032f3e11fe2b49d7445360963a54f0f021160bd3c5e2cfb94579d792100", "day": "system_accent1_700", "night": "system_accent1_300"},
+    {"png": "yid_bat_sheen.png", "sha256": "e976a48de2341196188e1e8257d926affa92d3c4e9a4333186808491b5d36e00"},
+    {"png": "yid_star.png", "sha256": "33fba5a83a17375d04b14812cd6a7d3e15fd0554d00b8ec679d7879827cff3e4"}
+  ]
+}

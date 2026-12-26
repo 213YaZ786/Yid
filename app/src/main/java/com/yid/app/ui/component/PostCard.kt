@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import com.yid.app.ui.theme.LocalDisplayPrefs
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -495,11 +496,56 @@ private fun mediaName(type: MediaType): String = when (type) {
     MediaType.VIDEO -> "Video"
 }
 
+/** Bluesky's own count: a post's pictures past it are a gallery, laid another way. */
+private const val MAX_GRID_IMAGES = 4
+
+/** Three across, as the kit's mediaGrid on a phone. */
+private const val GRID_COLUMNS = 3
+
+/**
+ * A gallery's pictures in the kit's squares, laid in the card as mediaGrid lays them in a page (ui/component/MediaGrid.kt):
+ * three across, 2 dp apart, the last line's empty places left empty. A tap opens the viewer at its picture; saving one is
+ * the viewer's, saving them all the long press's.
+ *
+ * https://raw.githubusercontent.com/bluesky-social/social-app/main/src/components/Post/Embed/ImageEmbed.tsx#MAX_GRID_IMAGES
+ * https://raw.githubusercontent.com/Teskann/QuaX/master/lib/profile/media_grid/media_grid.dart#MediaGrid
+ * Changed: squares in lines where Bluesky lays a gallery as a carousel (point 74).
+ * not ported: ImageEmbed (in app/src/main/java/com/yid/app/ui/component/PostCard.kt#MediaBlock)
+ * not ported: openFromSingle (in app/src/main/java/com/yid/app/ui/component/PostCard.kt#MediaBlock)
+ * not ported: onPressIn (platform: its prefetch is off on Android)
+ */
+@Composable
+private fun ImageLayoutGrid(post: Post, held: Boolean, onPress: (Int) -> Unit) {
+    val images = post.media
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
+        images.withIndex().chunked(GRID_COLUMNS).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                line.forEach { (index, image) ->
+                    Box(Modifier.weight(1f)) {
+                        MediaGridTile(
+                            thumbnailUrl = rememberMediaSource(post.id, index, image).preview,
+                            semanticLabel = image.altText ?: "${mediaName(image.type)} ${index + 1} of ${images.size}",
+                            typeLabel = mediaName(image.type).takeIf { image.type != MediaType.PHOTO },
+                            held = held,
+                            onTap = { onPress(index) }
+                        )
+                    }
+                }
+                repeat(GRID_COLUMNS - line.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun MediaBlock(post: Post, onDownload: (MediaItem) -> Unit, onOpen: (Int) -> Unit) {
     // Compact trades some picture for a list that moves faster.
     val ratio = if (LocalDisplayPrefs.current.compact) 2f else 16f / 9f
     val hold = rememberMediaPolicy().hold
+    if (post.media.size > MAX_GRID_IMAGES) {
+        ImageLayoutGrid(post, held = hold, onPress = onOpen)
+        return
+    }
     // Only the first video or GIF of the post chosen by the list plays inline.
     val inlineIndex = if (LocalInlinePlaying.current == post.id) {
         post.media.indexOfFirst { it.type != MediaType.PHOTO }

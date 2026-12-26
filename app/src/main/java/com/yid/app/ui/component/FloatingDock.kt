@@ -93,6 +93,10 @@ fun FloatingDock(
     val backdrop = LocalGlassBackdrop.current
     val glass = look != null && backdrop != null
     val dockElevation = FloatingToolbarDefaults.ContainerExpandedElevation
+    // The chosen icon by its ratio against the drop over the dock's own tint (ZoneSurface's chosenTint).
+    // https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/ui/component/FloatingDock.kt#L113-L121
+    val scheme = MaterialTheme.colorScheme
+    val chosenInk = if (glass) chosenTint(look!!, scheme, look.floatTint, look.accentTint) else scheme.onSecondaryContainer
     Surface(
         shape = CircleShape,
         // Tinted like every zone, no border: Material's own container.
@@ -128,7 +132,7 @@ fun FloatingDock(
                     val closeness = (1f - abs(animated - index)).coerceIn(0f, 1f)
                     val tint = lerp(
                         MaterialTheme.colorScheme.onSurfaceVariant,
-                        MaterialTheme.colorScheme.onSecondaryContainer,
+                        chosenInk,
                         closeness
                     )
                     Box(

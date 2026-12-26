@@ -376,6 +376,22 @@ internal object BskyParser {
                 )
             )
         }.orEmpty()
+        // A gallery's pictures are the same list as images#view's, an item of another kind left out.
+        // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/components/Post/Embed/ImageEmbed.tsx#L35-L45
+        // https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/lexicons/app/bsky/embed/gallery.json
+        EMBED_GALLERY -> embed.array("items")
+            .mapNotNull { it as? JsonObject }
+            .filter { item -> item.text("\$type") == GALLERY_VIEW_IMAGE }
+            .mapNotNull { item ->
+                val fullsize = item.text("fullsize") ?: return@mapNotNull null
+                MediaItem(
+                    previewUrl = item.text("thumbnail") ?: fullsize,
+                    downloadUrl = fullsize,
+                    type = MediaType.PHOTO,
+                    altText = item.text("alt")?.takeIf { it.isNotBlank() }
+                )
+            }
+            .take(GALLERY_MAX_LENGTH)
         EMBED_RECORD_WITH_MEDIA -> media(embed.obj("media"))
         else -> emptyList()
     }
@@ -876,6 +892,10 @@ internal object BskyParser {
     private const val FACET_MENTION = "app.bsky.richtext.facet#mention"
     private const val FACET_TAG = "app.bsky.richtext.facet#tag"
     private const val EMBED_IMAGES = "app.bsky.embed.images#view"
+    private const val EMBED_GALLERY = "app.bsky.embed.gallery#view"
+    private const val GALLERY_VIEW_IMAGE = "app.bsky.embed.gallery#viewImage"
+    // The lexicon's maxLength of a gallery's items.
+    private const val GALLERY_MAX_LENGTH = 20
     private const val EMBED_VIDEO = "app.bsky.embed.video#view"
     private const val EMBED_EXTERNAL = "app.bsky.embed.external#view"
     private const val EMBED_RECORD = "app.bsky.embed.record#view"
