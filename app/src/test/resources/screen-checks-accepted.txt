@@ -49,7 +49,6 @@ word | folders_floating_add_draft | * | draft of Folders, the app's own is folde
 word | text_size_small_draft | 3 accounts | draft of a Folders card, the app's own is folders_screen
 cut | text_size_cards_draft | * | the picture ends there, more cards than its window
 cut | time_line_ | * | draft of the handle's line that shrinks, as Bluesky's PostMeta
-cut | top_capsule_ | * | draft, a capsule without the app's shorter hint
 cut | empty_views_ | Search saved posts | draft, a capsule without the app's shorter hint
 cut | hide_read_empty_draft | Search saved posts | draft, a capsule without the app's shorter hint
 cut | post_marks_draft | Search saved posts | draft, a capsule without the app's shorter hint
