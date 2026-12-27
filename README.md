@@ -4,6 +4,8 @@
 
 Read public Bluesky posts on Android, with no account, no tracking and no ads.
 
+<img src="fastlane/metadata/android/en-US/images/demo.webp" width="270" alt="Yiḍ filmed on a phone">
+
 ## What it does
 
 - **Follow accounts** without a Bluesky account. Your list stays on your phone.
